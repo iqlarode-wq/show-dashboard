@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap">
 <title>Show Hours</title>
-<!-- build: 2026-11-14 t1.2 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
+<!-- build: 2026-11-14 t1.3 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
 <style>
   /* One flat colour per screen: orange = the day, coral = one person's hours, black = review before pushing, red = overtime.
      Big light headline, small dark text, thin white hairlines, yellow pill for the one main action. */
@@ -84,6 +84,9 @@
   .mini { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 13px; font-weight: 500; white-space: nowrap; }
   .mini.y { background: var(--yellow); color: var(--ink); }
   .mini.o { border: 1.5px solid #FFFFFF; }
+  .srch { padding: 0 20px 14px 20px; }
+  .srch input { width: 100%; height: 48px; padding: 0 18px; border-radius: 24px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 16px; -webkit-appearance: none; appearance: none; }
+  .srch input:focus { outline: none; border-color: var(--black); }
   .yl { color: var(--yellow); }
 
   .bar { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; }
@@ -159,6 +162,8 @@ const IQRAL_VIEW = "viwT3CcaSHtTVAZBi";
 const TZ = "America/Chicago";
 const OT_AFTER = 10;                            // hours before overtime starts
 const PICK_LOOKBACK = 60;                       // days a wrapped show stays in the show list
+const ARCHIVE_LOOKBACK = 730;                   // how far back "Past shows" reaches
+const ME = "Iqral";
 
 const EV_FIELDS = ["Name","Timeline Start","Timeline End","Venue City","Booth Number","Travel In","Load In","Show Start","Show End","Load Out","Travel Out"];
 const POS_FIELDS = ["Name (from Crew)","Phone Number (from Crew)","Status","Short Name (from Roles)","Timeline Start","Timeline End","Start (from Timeline Dates)","End (from Timeline Dates)"];
@@ -294,7 +299,7 @@ const S = {
   eventId: "", ev: null, crew: [], recs: [], byKey: {}, drafts: {}, choices: {},
   screen: "day", day: "", editKey: "", form: null, copyOpen: false,
   showStaff: false, showOff: false, showIgnored: false, otMode: "person", skip: {}, pushing: false, pushErr: "",
-  backup: { ok: false, at: 0 }, loadErr: "", loaded: false, shows: null
+  backup: { ok: false, at: 0 }, loadErr: "", loaded: false, shows: null, archive: null, archErr: "", q: ""
 };
 const dkey = () => "tt_d_" + S.eventId;
 const ckey = () => "tt_cache_" + S.eventId;
@@ -548,14 +553,14 @@ function pendingCells() { return allCells().filter(c => c.kind === "draft" || c.
 // ════════════════════════════════════════════════
 const app = () => document.getElementById("app");
 function setScreen(name) {
-  const theme = { shows: "day", gate: "day" }[name] || name;
+  const theme = { shows: "day", gate: "day", archive: "day" }[name] || name;
   document.body.dataset.screen = theme;
   const tc = { day: "#F26419", entry: "#E7524C", review: "#0B0B0B", ot: "#CE0A1F" }[theme];
   document.querySelector('meta[name="theme-color"]').setAttribute("content", tc);
 }
 function render() {
   setScreen(S.screen);
-  const fn = { gate: renderGate, shows: renderShows, day: renderDay, entry: renderEntry, review: renderReview, ot: renderOt }[S.screen];
+  const fn = { gate: renderGate, shows: renderShows, archive: renderArchive, day: renderDay, entry: renderEntry, review: renderReview, ot: renderOt }[S.screen];
   app().innerHTML = fn();
   if (S.screen === "day") { const cur = document.querySelector('.tab[aria-current="true"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest", inline: "center" }); }
 }
@@ -597,9 +602,61 @@ function renderShows() {
     body = (live.length ? `<div class="sec">Now and coming up</div>` + live.map(row).join("") : "")
          + (past.length ? `<div class="sec">Wrapped in the last ${PICK_LOOKBACK} days</div>` + past.map(row).join("") : "");
   }
-  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a></div>
+  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a><button class="mini o" data-act="archive">Past shows</button></div>
     <div class="head"><h1>Hours</h1><div class="sub">Pick a show</div></div>
-    <div class="list" style="border-top:1px solid var(--line)">${body}</div>`;
+    <div class="list" style="border-top:1px solid var(--line)">${body}
+      <button class="linkrow" data-act="archive" style="border-top:none"><span>All past shows</span>${IC.arrow}</button></div>`;
+}
+
+// ── Past shows (archive) ──
+// The Iqral view drops a show once it is archived, so this asks Airtable directly: Iq as project manager,
+// already ended, and never Cancelled or Cal (calendar placeholders) — the two types that still carry his name.
+function showRowHtml(s) {
+  let n = 0;
+  try { const d = JSON.parse(localStorage.getItem("tt_d_" + s.id) || "{}"); n = Object.values(d).filter(x => x && !x.del && x.s && x.e).length; } catch (e) {}
+  const when = s.start && s.end ? `${fmtDay(s.start)} – ${fmtDay(s.end)}` : "";
+  const meta = [s.city, when, s.tt ? `${s.tt} time entr${s.tt > 1 ? "ies" : "y"}` : ""].filter(Boolean).join(" · ");
+  return `<a class="row" href="?show=${s.id}"><span class="who"><span class="nm">${esc(s.short)}</span><span class="mt">${esc(meta)}</span></span>${n ? `<span class="pill y">${n} draft${n > 1 ? "s" : ""}</span>` : IC.arrow}</a>`;
+}
+function archListHtml() {
+  if (!S.archive) return `<div class="none">${esc(S.archErr || "Loading past shows…")}</div>`;
+  const q = S.q.trim().toLowerCase();
+  const hits = S.archive.filter(s => !q || (s.name + " " + s.city).toLowerCase().includes(q));
+  if (!hits.length) return `<div class="none">${q ? "No past show matches that." : "No past shows found."}</div>`;
+  let out = "", year = "";
+  for (const s of hits) {
+    const y = (s.end || s.start || "").slice(0, 4);
+    if (y !== year) { year = y; out += `<div class="sec">${esc(y || "No dates")}</div>`; }
+    out += showRowHtml(s);
+  }
+  return out;
+}
+function renderArchive() {
+  return `<div class="top"><button class="back" data-act="cancel">${IC.back}<span>Shows</span></button></div>
+    <div class="head"><h1 class="sm">Past shows</h1><div class="sub s">Every show you ran that has wrapped, newest first${S.archive ? " · " + S.archive.length + " shows" : ""}</div></div>
+    <div class="srch"><input id="aq" type="search" placeholder="Search by show or city" aria-label="Search past shows" value="${esc(S.q)}" autocomplete="off"></div>
+    <div class="list" id="alist" style="border-top:1px solid var(--line)">${archListHtml()}</div>`;
+}
+async function loadArchive() {
+  try {
+    const f = `AND(FIND('${ME}',{Project Manager Users}&''),{Event Type}!='Cancelled',{Event Type}!='Cal',IS_BEFORE({Timeline End},TODAY()),IS_AFTER({Timeline End},DATEADD(TODAY(),-${ARCHIVE_LOOKBACK},'days')))`;
+    const recs = await api(EVENTS_TBL, { filterByFormula: f, "fields[]": ["Name","Timeline Start","Timeline End","Venue City","Time Tracking"] });
+    S.archive = recs.map(r => Object.assign(normEvent(r), { tt: [].concat(r.fields["Time Tracking"] || []).length }))
+                    .sort((a, b) => (b.end || "").localeCompare(a.end || ""));
+    S.archErr = "";
+    try { localStorage.setItem("tt_arch", JSON.stringify({ list: S.archive, at: Date.now() })); } catch (e) {}
+  } catch (err) {
+    if (err.auth) { localStorage.removeItem("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; render(); return; }
+    S.archErr = S.archive ? "" : "Could not load past shows: " + err.message;
+  }
+  const el = document.getElementById("alist");
+  if (S.screen === "archive") { if (el && document.activeElement && document.activeElement.id === "aq") el.innerHTML = archListHtml(); else render(); }
+}
+function openArchive() {
+  if (!S.archive) { try { const c = JSON.parse(localStorage.getItem("tt_arch") || "null"); if (c && Array.isArray(c.list)) S.archive = c.list; } catch (e) {} }
+  S.q = "";
+  go("archive");
+  loadArchive();
 }
 
 function pillFor(c) {
@@ -916,6 +973,7 @@ document.addEventListener("click", async e => {
   const act = el.dataset.act;
   if (act === "tick") { if (el.checked) delete S.skip[el.dataset.k]; else S.skip[el.dataset.k] = 1; render(); return; }
   if (act === "pin") { tryPin(); return; }
+  if (act === "archive") { openArchive(); return; }
   if (act === "day") { S.day = el.dataset.day; history.replaceState({ screen: "day", day: S.day }, ""); render(); return; }
   if (act === "staff") { S.showStaff = !S.showStaff; render(); return; }
   if (act === "off") { S.showOff = !S.showOff; render(); return; }
@@ -941,6 +999,7 @@ document.addEventListener("click", async e => {
   render();
 });
 document.addEventListener("input", e => {
+  if (e.target.id === "aq") { S.q = e.target.value; const el = document.getElementById("alist"); if (el) el.innerHTML = archListHtml(); return; }
   if (S.screen !== "entry") return;
   if (e.target.id === "fS" || e.target.id === "fE") { readForm(); const c = document.getElementById("calc"); if (c) c.innerHTML = calcHtml(); }
 });
@@ -991,7 +1050,13 @@ function boot() {
   S.gateMsg = "";
   if (!pin()) { S.screen = "gate"; render(); return; }
   if (!isRec(id)) {
-    S.eventId = ""; S.screen = "shows";
+    S.eventId = "";
+    if (history.state && history.state.screen === "archive") {      // came back from a past show: reopen the archive, not the short list
+      S.screen = "archive";
+      try { const c = JSON.parse(localStorage.getItem("tt_arch") || "null"); if (c && Array.isArray(c.list)) S.archive = c.list; } catch (e) {}
+      render(); loadShows(); loadArchive(); return;
+    }
+    S.screen = "shows";
     history.replaceState({ screen: "shows" }, "");
     render(); loadShows(); return;
   }

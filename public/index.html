@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-11-14 r15 (Hours link on every show page, opens the Show Hours page /time?show=<id>; r14.1 InfoDoc unchanged) -->
+<!-- build: 2026-11-14 r15.1 (Hours in the top bar opens the Show Hours list and its Past shows archive; r15 Hours link on every show page) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
      Everything else is a closed row with a one-line summary; opening it is the reader's choice,
@@ -79,6 +79,8 @@
   #updated.stale { color: var(--amber); }
   #refreshBtn { background: none; border: none; color: var(--dim); border-radius: 8px; min-width: 40px; min-height: 36px; font-size: 16px; cursor: pointer; }
   #refreshBtn:hover { color: var(--text); background: var(--panel2); }
+  #hoursBtn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--accent); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  #hoursBtn:hover { background: var(--panel2); }
   #main { display: flex; flex: 1; min-height: 0; }
 
   /* ── Sidebar: one calm line per show ── */
@@ -455,6 +457,7 @@
   <div id="topbar">
     <h1>SHOW OPS</h1>
     <div id="topStats"></div>
+    <a id="hoursBtn" href="/time">Hours</a>
     <span id="updated"></span>
     <button id="refreshBtn" aria-label="Refresh">↻</button>
   </div>
