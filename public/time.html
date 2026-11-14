@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F26419">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Show Hours">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap">
+<title>Show Hours</title>
+<!-- build: 2026-11-14 t1 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
+<style>
+  /* One flat colour per screen: orange = the day, coral = one person's hours, black = review before pushing, red = overtime.
+     Big light headline, small dark text, thin white hairlines, yellow pill for the one main action. */
+  :root { --ink: #1F0F05; --yellow: #EFBE01; --black: #0B0B0B; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    --bg: #F26419; --fg: #1F0F05; --disp: #FFFFFF; --line: rgba(255,255,255,.4); --sub: #1F0F05;
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    font-size: 14px; line-height: 1.35; background: var(--bg); color: var(--fg);
+    min-height: 100dvh; -webkit-font-smoothing: antialiased;
+  }
+  body[data-screen="entry"]  { --bg: #E7524C; }
+  body[data-screen="review"] { --bg: #0B0B0B; --fg: #FFFFFF; --line: rgba(255,255,255,.25); --sub: #CFCFCF; }
+  body[data-screen="ot"]     { --bg: #CE0A1F; --fg: #FFFFFF; --sub: #FFFFFF; }
+  #app { max-width: 520px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { background: none; border: none; cursor: pointer; }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  svg { flex: none; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 20px 0 12px; }
+  .back { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0 8px; font-size: 14px; font-weight: 500; text-decoration: none; }
+  .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat { font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .head { padding: 6px 20px 14px 20px; }
+  .head h1 { font-size: 60px; font-weight: 400; line-height: 1.05; letter-spacing: -1.5px; color: var(--disp); }
+  .head h1.sm { font-size: 40px; letter-spacing: -1px; }
+  .head .sub { margin-top: 3px; font-size: 15px; font-weight: 500; color: var(--sub); }
+  .head .sub.s { font-size: 13px; }
+  .headrow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 20px 16px 20px; }
+  .headrow .head { padding: 0; min-width: 0; }
+  .rnd { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid #FFFFFF; }
+
+  .tabs { display: flex; gap: 2px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 48px; min-width: 58px; padding: 8px 6px 0 6px; font-size: 15px; white-space: nowrap; }
+  .tab i { display: block; width: 100%; height: 2px; background: transparent; }
+  .tab b { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 3px; vertical-align: 2px; }
+  .tab b.y { background: var(--yellow); } .tab b.k { background: var(--black); }
+  .tab[aria-current="true"] { font-weight: 700; }
+  .tab[aria-current="true"] i { background: #FFFFFF; }
+  .tabs.txt { gap: 20px; padding: 0 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .tabs.txt .tab { min-width: 0; padding: 8px 0 0 0; }
+
+  .linkrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 6px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 500; text-align: left; text-decoration: none; }
+  .list { flex: 1; display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 8px 20px; border-bottom: 1px solid var(--line); text-align: left; text-decoration: none; }
+  .row .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .row .nm { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .mt { font-size: 12px; color: var(--sub); }
+  .row .rt { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; }
+  .row .rt .v { font-size: 15px; font-weight: 500; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .pill.y { background: var(--yellow); color: var(--ink); }
+  .pill.k { background: var(--black); color: #FFFFFF; }
+  .pill.w { background: #FFFFFF; color: var(--ink); }
+  .pill.lg { padding: 5px 12px; font-size: 14px; font-weight: 700; }
+  .fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 8px 20px; font-size: 13px; text-align: left; }
+  .sec { padding: 14px 20px 8px 20px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--sub); }
+  .none { padding: 18px 20px; font-size: 14px; }
+  .yl { color: var(--yellow); }
+
+  .bar { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; }
+  .bar.col { flex-direction: column; align-items: stretch; gap: 10px; }
+  body[data-screen="review"] .bar { border-top: 1px solid var(--line); }
+  .bar .t1 { font-size: 14px; font-weight: 500; } .bar .t2 { font-size: 12px; color: #CFCFCF; }
+  .bar .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .cta { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 0 20px; border-radius: 26px; background: var(--yellow); color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .cta.wide { width: 100%; min-height: 52px; font-size: 16px; }
+  .cta:disabled { opacity: .45; cursor: default; }
+  .txtbtn { min-height: 44px; padding: 0 4px; font-size: 13px; text-decoration: underline; }
+
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 20px 12px 20px; }
+  .f { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; }
+  .f input[type="time"] { width: 100%; height: 60px; padding: 0 14px; border-radius: 16px; min-width: 0; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 20px; font-weight: 500; text-align: left; -webkit-appearance: none; appearance: none; }
+  .f textarea { width: 100%; padding: 12px 16px; border-radius: 16px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 16px; line-height: 1.4; resize: none; }
+  .f input:focus, .f textarea:focus { outline: none; border-color: var(--black); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 14px 20px; }
+  .chip { flex: 1 1 140px; min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1.5px solid #FFFFFF; font-size: 13px; font-weight: 500; }
+  .chip:disabled { opacity: .5; cursor: default; }
+  .chip.full { flex-basis: 100%; text-align: left; padding: 0 16px; }
+  .big { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 10px 20px 14px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .big .n { font-size: 64px; font-weight: 400; line-height: 1; letter-spacing: -2px; color: #FFFFFF; }
+  .big .c { font-size: 12px; font-weight: 500; }
+  .big .r { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .step { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  .step .l1 { font-size: 16px; font-weight: 500; } .step .l2 { font-size: 12px; }
+  .step .ctl { display: flex; align-items: center; gap: 6px; }
+  .step .ctl button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; background: #FFFFFF; color: var(--ink); }
+  .step .ctl output { min-width: 36px; text-align: center; font-size: 28px; font-weight: 500; color: #FFFFFF; }
+  .notew { padding: 12px 20px; }
+  .chk { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 20px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 500; }
+  .chk input, .row input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--black); }
+  body[data-screen="review"] .row input[type="checkbox"] { accent-color: var(--yellow); }
+  .info { padding: 12px 20px; font-size: 14px; font-weight: 500; border-top: 1px solid var(--line); }
+  .info p + p { margin-top: 6px; font-weight: 400; }
+
+  .tot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px 20px 8px 20px; border-top: 1px solid var(--line); }
+  .tot .n { font-size: 44px; font-weight: 400; line-height: 1.05; letter-spacing: -1px; }
+  .tot .c { font-size: 12px; font-weight: 500; }
+  .totnote { padding: 0 20px 12px 20px; font-size: 12px; font-weight: 500; }
+  .grp { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .grp .gh { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 20px 0 20px; }
+  .grp .gh .nm { font-size: 16px; font-weight: 500; } .grp .gh .mt { font-size: 12px; }
+  .grp .gh .n { font-size: 24px; line-height: 1.1; }
+  .grp .it { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 20px; }
+  .grp .it .l { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; font-size: 13px; font-weight: 500; }
+  .grp .it .nt { font-size: 12px; white-space: pre-wrap; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 20px; background: #FFFFFF; color: var(--ink); font-size: 13px; font-weight: 500; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 50; }
+  .gate { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 20px; }
+  .gate input { height: 56px; padding: 0 16px; border-radius: 16px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 20px; }
+  @media (prefers-reduced-motion: no-preference) { body { transition: background-color .18s ease; } }
+</style>
+</head>
+<body data-screen="day">
+<div id="app"><div class="none">Loading…</div></div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+// ════════════════════════════════════════════════
+// CONFIG
+// ════════════════════════════════════════════════
+const WORKER = "https://fuse-dashboard-proxy.iqlarodework.workers.dev";
+const BASE = "appcbc1CDJKyKb8db";
+const EVENTS_TBL = "tblno1XUMyyVeA2z6";
+const POS_TBL = "tblloB4sAREi8YqrC";
+const TT_TBL = "tbl3IbfS8Elvlkddx";            // Time Tracking
+const IQRAL_VIEW = "viwT3CcaSHtTVAZBi";
+// Airtable shows Start Time / End Time in Central for everyone, and the team types local show time
+// as-is. So a time typed here is stored as that same clock time in Central: what you type is what Airtable shows.
+const TZ = "America/Chicago";
+const OT_AFTER = 10;                            // hours before overtime starts
+const PICK_LOOKBACK = 60;                       // days a wrapped show stays in the show list
+
+const EV_FIELDS = ["Name","Timeline Start","Timeline End","Venue City","Booth Number","Travel In","Load In","Show Start","Show End","Load Out","Travel Out"];
+const POS_FIELDS = ["Name (from Crew)","Phone Number (from Crew)","Status","Short Name (from Roles)","Timeline Start","Timeline End","Start (from Timeline Dates)","End (from Timeline Dates)"];
+const TT_FIELDS = ["Event","Position","Start Time","End Time","Notes","Client responsible Overtime hrs"];
+
+// ════════════════════════════════════════════════
+// API LAYER (same worker and PIN as the dashboard)
+// ════════════════════════════════════════════════
+function pin() { return localStorage.getItem("dash_pin") || ""; }
+
+async function api(table, params, method, recordId, body) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (Array.isArray(v)) v.forEach(x => qs.append(k, x));
+    else qs.append(k, v);
+  }
+  qs.append("key", pin());
+  const base = `${WORKER}/v0/${BASE}/${encodeURIComponent(table)}` + (recordId ? `/${recordId}` : "");
+  if (method === "PATCH" || method === "POST") {
+    const res = await fetch(`${base}?${qs}`, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (res.status === 401) { const e = new Error("PIN rejected"); e.auth = true; throw e; }
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error((data.error && (data.error.message || data.error)) || ("HTTP " + res.status));
+    return data;
+  }
+  let url = `${base}?${qs}`;
+  let out = [];
+  for (let page = 0; page < 8; page++) {
+    const res = await fetch(url);
+    if (res.status === 401) { const e = new Error("PIN rejected"); e.auth = true; throw e; }
+    if (!res.ok) throw new Error(`Airtable error ${res.status}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message || data.error);
+    out = out.concat(data.records || []);
+    if (!data.offset) break;
+    url = `${base}?${qs}&offset=${data.offset}`;
+  }
+  return out;
+}
+
+// ════════════════════════════════════════════════
+// HELPERS
+// ════════════════════════════════════════════════
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const first = v => Array.isArray(v) ? v[0] : v;
+const pad = n => String(n).padStart(2, "0");
+const isRec = id => /^rec[A-Za-z0-9]{14}$/.test(id || "");
+
+// Any Airtable date shape -> "YYYY-MM-DD" (or "")
+function toYmd(v) {
+  v = first(v);
+  if (!v || typeof v !== "string") return "";
+  let m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return `${m[3]}-${pad(m[1])}-${pad(m[2])}`;
+  return "";
+}
+function dayDate(day) { const [y, m, d] = day.split("-").map(Number); return new Date(y, m - 1, d, 12); }
+function addDays(day, n) { const d = dayDate(day); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function todayYmd() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function fmtDay(day, style) {
+  const d = dayDate(day);
+  if (style === "tab") return d.toLocaleDateString("en-US", { weekday: "short" }) + " " + d.getDate();
+  if (style === "long") return d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+function fmtT(hm) {
+  if (!hm) return "";
+  const [h, m] = hm.split(":").map(Number);
+  return `${h % 12 || 12}:${pad(m)}${h < 12 ? "a" : "p"}`;
+}
+function fmtRange(s, e) { return `${fmtT(s)} – ${fmtT(e)}`; }
+function fmtH(h) { return (Math.round(h * 100) / 100).toString(); }
+function fmtClock(ms) { return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
+function fmtPhone(p) {
+  let d = String(p).replace(/\D/g, "");
+  if (d.length === 11 && d[0] === "1") d = d.slice(1);
+  if (d.length === 10) return `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`;
+  return String(p);
+}
+
+// Wall clock in TZ <-> UTC
+const TZF = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+function tzParts(ms) {
+  const p = {};
+  for (const x of TZF.formatToParts(new Date(ms))) p[x.type] = x.value;
+  return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute };
+}
+function wallToUtc(day, hm, plusDays) {
+  const [y, m, d] = day.split("-").map(Number), [h, mi] = hm.split(":").map(Number);
+  const want = Date.UTC(y, m - 1, d + (plusDays || 0), h, mi);
+  let ms = want;
+  for (let i = 0; i < 2; i++) { const p = tzParts(ms); ms -= Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi) - want; }
+  return ms;
+}
+
+// Minutes worked from two clock times; an end at or before the start means it ran past midnight.
+function minsBetween(s, e) {
+  if (!s || !e) return 0;
+  const [sh, sm] = s.split(":").map(Number), [eh, em] = e.split(":").map(Number);
+  let m = (eh * 60 + em) - (sh * 60 + sm);
+  if (m <= 0) m += 1440;
+  return m;
+}
+// Iq's rule (2026-11-14): once a day passes the 10-hour mark, it rounds UP to the next whole hour
+// (8:00a-6:30p = 11 h, 1 OT). Up to 10 hours the time counts as worked.
+// Airtable's own "Time Hrs per person" formula rounds DOWN (it would call that 10 h, 0 OT) — see the review screen note.
+function countHours(mins) {
+  if (!(mins > 0)) return { h: 0, ot: 0 };
+  if (mins > OT_AFTER * 60) { const h = Math.ceil(mins / 60); return { h, ot: h - OT_AFTER }; }
+  return { h: mins / 60, ot: 0 };
+}
+function hoursTxt(c) { return `${fmtH(c.h)} h` + (c.ot ? ` · ${c.ot} OT` : ""); }
+
+const IC = {
+  back: '<svg aria-hidden="true" width="22" height="10" viewBox="0 0 22 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H1M5 1 1 5l4 4"/></svg>',
+  arrow: '<svg aria-hidden="true" width="26" height="10" viewBox="0 0 26 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h24M21 1l4 4-4 4"/></svg>',
+  check: '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.5 2.3 2.3L9.5 3.5"/></svg>',
+  plus: '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2.5v9M2.5 7h9"/></svg>',
+  plusL: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2.5v9M2.5 7h9"/></svg>',
+  minusL: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 7h9"/></svg>',
+  phone: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h2.5l1.2 3.2-1.6 1.2a8 8 0 0 0 5 5l1.2-1.6 3.2 1.2V14a1.5 1.5 0 0 1-1.6 1.5A12.5 12.5 0 0 1 2.5 4.1 1.5 1.5 0 0 1 4 2.5z"/></svg>',
+  msg: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h12v8.5H8L4.5 15v-2.5H3z"/></svg>',
+  warn: '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.5 11 10.5H1z"/><path d="M6 5v2.5M6 9v.1"/></svg>',
+  down: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 5.5 3.5 3.5 3.5-3.5"/></svg>'
+};
+
+// ════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════
+const S = {
+  eventId: "", ev: null, crew: [], recs: [], byKey: {}, drafts: {},
+  screen: "day", day: "", editKey: "", form: null, copyOpen: false,
+  showStaff: false, showOff: false, otMode: "person", skip: {}, pushing: false, pushErr: "",
+  backup: { ok: false, at: 0 }, loadErr: "", loaded: false, shows: null
+};
+const dkey = () => "tt_d_" + S.eventId;
+const ckey = () => "tt_cache_" + S.eventId;
+const K = (posId, day) => posId + "|" + day;
+
+// ════════════════════════════════════════════════
+// DATA LOAD
+// ════════════════════════════════════════════════
+function normEvent(r) {
+  const f = r.fields || {};
+  const name = String(f["Name"] || "").trim();
+  return {
+    id: r.id, name,
+    short: name.replace(/\s*#\s*\S+.*$/, "").trim() || name,
+    city: f["Venue City"] || "",
+    start: toYmd(f["Timeline Start"]), end: toYmd(f["Timeline End"]),
+    sched: { travelIn: toYmd(f["Travel In"]), loadIn: toYmd(f["Load In"]), showStart: toYmd(f["Show Start"]),
+             showEnd: toYmd(f["Show End"]), loadOut: toYmd(f["Load Out"]), travelOut: toYmd(f["Travel Out"]) }
+  };
+}
+function normCrew(p) {
+  const f = p.fields || {};
+  const raw = first(f["Name (from Crew)"]) || "";
+  const role = first(f["Short Name (from Roles)"]) || "";
+  const starts = [].concat(f["Start (from Timeline Dates)"] || []), ends = [].concat(f["End (from Timeline Dates)"] || []);
+  let stints = starts.map((a, i) => ({ a: toYmd(a), b: toYmd(ends[i]) })).filter(x => x.a || x.b);
+  if (!stints.length && (f["Timeline Start"] || f["Timeline End"])) stints = [{ a: toYmd(f["Timeline Start"]), b: toYmd(f["Timeline End"]) }];
+  return { id: p.id, name: raw.replace(/^\*/, "").replace(/\s+/g, " ").trim(), role, staff: role === "Staff",
+           status: String(f["Status"] || "").trim(), phone: first(f["Phone Number (from Crew)"]) || "", stints };
+}
+function normRec(r) {
+  const f = r.fields || {};
+  const start = Date.parse(f["Start Time"] || ""), end = Date.parse(f["End Time"] || "");
+  if (isNaN(start)) return null;
+  const a = tzParts(start), b = tzParts(isNaN(end) ? start : end);
+  const mins = isNaN(end) ? 0 : Math.round((end - start) / 60000);
+  const posIds = [].concat(f["Position"] || []);
+  return {
+    id: r.id, posIds, day: `${a.y}-${pad(a.m)}-${pad(a.d)}`, s: `${pad(a.h)}:${pad(a.mi)}`, e: `${pad(b.h)}:${pad(b.mi)}`,
+    mins, note: String(f["Notes"] || ""), clientOt: typeof f["Client responsible Overtime hrs"] === "number" ? f["Client responsible Overtime hrs"] : null,
+    // only a one-person record of a day or less can be edited from here without touching anyone else's hours
+    simple: posIds.length === 1 && mins > 0 && mins <= 1440
+  };
+}
+function indexRecs() {
+  S.byKey = {};
+  for (const r of S.recs) for (const p of r.posIds) (S.byKey[K(p, r.day)] = S.byKey[K(p, r.day)] || []).push(r);
+}
+function applyShow(ev, crew, recs) {
+  S.ev = ev;
+  S.crew = crew.filter(c => c.name && !/^empty$/i.test(c.status))
+               .sort((a, b) => (a.staff - b.staff) || a.name.localeCompare(b.name));
+  S.recs = recs;
+  indexRecs();
+  if (!S.day || !dayList().includes(S.day)) S.day = pickDay();
+  S.loaded = true;
+}
+
+async function loadShow() {
+  const id = S.eventId;
+  const byEvent = `FIND('${id}',ARRAYJOIN({id (from Event)}))`;
+  try {
+    const [evs, pos, tt] = await Promise.all([
+      api(EVENTS_TBL, { filterByFormula: `RECORD_ID()='${id}'`, "fields[]": EV_FIELDS }),
+      api(POS_TBL, { filterByFormula: byEvent, "fields[]": POS_FIELDS }),
+      api(TT_TBL, { filterByFormula: byEvent, "fields[]": TT_FIELDS })
+    ]);
+    if (!evs.length) throw new Error("That show was not found in Airtable.");
+    const ev = normEvent(evs[0]), crew = pos.map(normCrew), recs = tt.map(normRec).filter(Boolean);
+    applyShow(ev, crew, recs);
+    S.loadErr = "";
+    try { localStorage.setItem(ckey(), JSON.stringify({ ev, crew, recs, at: Date.now() })); } catch (e) {}
+  } catch (err) {
+    if (err.auth) { localStorage.removeItem("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; render(); return; }
+    S.loadErr = S.loaded ? "Could not refresh from Airtable. Showing the last copy." : "Could not load the show: " + err.message;
+  }
+  if (S.screen !== "entry") render();
+}
+async function loadRecsOnly() {
+  const tt = await api(TT_TBL, { filterByFormula: `FIND('${S.eventId}',ARRAYJOIN({id (from Event)}))`, "fields[]": TT_FIELDS });
+  S.recs = tt.map(normRec).filter(Boolean);
+  indexRecs();
+}
+
+// ════════════════════════════════════════════════
+// DRAFTS — live on this page (localStorage), backed up to the worker so phone and laptop agree.
+// Nothing here touches Airtable. A draft is { s, e, c, n, t, rec?, del? } keyed "posId|YYYY-MM-DD".
+// ════════════════════════════════════════════════
+let pending = {};
+let syncTimer = 0;
+function loadLocal() {
+  try { S.drafts = JSON.parse(localStorage.getItem(dkey()) || "{}") || {}; } catch (e) { S.drafts = {}; }
+  const old = Date.now() - 45 * 86400000;      // forget cleared or pushed markers after 45 days
+  for (const k of Object.keys(S.drafts)) if (S.drafts[k].del && (S.drafts[k].t || 0) < old) delete S.drafts[k];
+}
+function saveLocal() { try { localStorage.setItem(dkey(), JSON.stringify(S.drafts)); } catch (e) {} }
+function setDraft(k, entry) {
+  entry.t = Date.now();
+  S.drafts[k] = entry;
+  pending[k] = entry;
+  saveLocal();
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncUp, 600);
+}
+function draftUrl() { return `${WORKER}/timedrafts?eventId=${S.eventId}&key=${encodeURIComponent(pin())}`; }
+function mergeRemote(items) {
+  let changed = false;
+  for (const [k, v] of Object.entries(items || {})) {
+    if (!v || typeof v.t !== "number") continue;
+    if (!S.drafts[k] || v.t > (S.drafts[k].t || 0)) { S.drafts[k] = v; changed = true; }
+  }
+  if (changed) { saveLocal(); if (S.screen !== "entry") render(); }
+}
+async function syncUp() {
+  const items = pending; pending = {};
+  if (!Object.keys(items).length) return;
+  try {
+    const res = await fetch(draftUrl(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    S.backup = { ok: true, at: Date.now() };
+    mergeRemote(data.items);
+  } catch (e) {
+    for (const [k, v] of Object.entries(items)) if (!pending[k]) pending[k] = v;   // keep them queued
+    S.backup = { ok: false, at: 0 };
+  }
+  paintStat();
+}
+async function syncDown() {
+  try {
+    const res = await fetch(draftUrl());
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const remote = data.items || {};
+    S.backup = { ok: true, at: Date.now() };
+    mergeRemote(remote);
+    for (const [k, v] of Object.entries(S.drafts)) if (!remote[k] || (remote[k].t || 0) < (v.t || 0)) pending[k] = v;
+    if (Object.keys(pending).length) await syncUp();
+  } catch (e) { S.backup = { ok: false, at: 0 }; }
+  paintStat();
+}
+function statTxt() {
+  if (S.backup.ok) return "Backed up " + fmtClock(S.backup.at);
+  return liveDraftKeys().length ? "Saved on this device" : "";
+}
+function paintStat() { const el = document.getElementById("stat"); if (el) el.textContent = statTxt(); }
+
+// ════════════════════════════════════════════════
+// MODEL — what one person's day looks like, merging Airtable with drafts
+// kind: none | draft (new) | edit (change to a record) | air (in Airtable) | dup (draft, but Airtable now has one)
+// ════════════════════════════════════════════════
+function cell(posId, day) {
+  const k = K(posId, day), d = S.drafts[k], rs = S.byKey[k] || [];
+  const one = rs.length === 1 && rs[0].simple ? rs[0] : null;
+  if (d && !d.del && d.s && d.e) {
+    const mins = minsBetween(d.s, d.e);
+    const base = { k, posId, day, s: d.s, e: d.e, c: d.c || 0, n: d.n || "", mins, cnt: countHours(mins), rs };
+    if (d.rec) {
+      const r = rs.find(x => x.id === d.rec);
+      if (r && r.simple) {
+        const same = d.s === r.s && d.e === r.e && (d.n || "") === r.note && (d.c || 0) === (r.clientOt || 0);
+        if (!same) return Object.assign(base, { kind: "edit", r });
+        return fromRec(k, posId, day, r, rs);
+      }
+      if (!rs.length) return Object.assign(base, { kind: "draft" });   // the record was removed in Airtable: push as new
+      return fromRecs(k, posId, day, rs);
+    }
+    if (rs.length) return Object.assign(base, { kind: "dup" });
+    return Object.assign(base, { kind: "draft" });
+  }
+  if (one) return fromRec(k, posId, day, one, rs);
+  if (rs.length) return fromRecs(k, posId, day, rs);
+  return { kind: "none", k, posId, day, rs };
+}
+function fromRec(k, posId, day, r, rs) {
+  return { kind: "air", editable: true, k, posId, day, s: r.s, e: r.e, c: r.clientOt || 0, n: r.note, mins: r.mins, cnt: countHours(r.mins), r, rs };
+}
+function fromRecs(k, posId, day, rs) {   // shared or multi-day records: shown, never edited from here
+  const cnt = rs.reduce((a, r) => { const c = countHours(r.mins); return { h: a.h + c.h, ot: a.ot + c.ot }; }, { h: 0, ot: 0 });
+  return { kind: "air", editable: false, k, posId, day, s: rs[0].s, e: rs[0].e, c: rs.reduce((a, r) => a + (r.clientOt || 0), 0),
+           n: rs.map(r => r.note).filter(Boolean).join("\n"), mins: rs.reduce((a, r) => a + r.mins, 0), cnt, rs };
+}
+function liveDraftKeys() { return Object.keys(S.drafts).filter(k => !S.drafts[k].del && S.drafts[k].s && S.drafts[k].e); }
+function crewById(id) { return S.crew.find(c => c.id === id); }
+function onDay(c, day) { return !c.stints.length || c.stints.some(x => (!x.a || x.a <= day) && (!x.b || day <= x.b)); }
+
+function dayList() {
+  const set = new Set();
+  if (S.ev && S.ev.start && S.ev.end && S.ev.start <= S.ev.end) {
+    for (let d = S.ev.start, i = 0; d <= S.ev.end && i < 120; d = addDays(d, 1), i++) set.add(d);
+  }
+  const ids = new Set(S.crew.map(c => c.id));
+  for (const r of S.recs) if (r.posIds.some(p => ids.has(p))) set.add(r.day);
+  for (const k of liveDraftKeys()) set.add(k.split("|")[1]);
+  if (!set.size) set.add(todayYmd());
+  return [...set].sort();
+}
+function pickDay() {
+  const days = dayList(), t = todayYmd();
+  if (days.includes(t)) return t;
+  const withDraft = liveDraftKeys().map(k => k.split("|")[1]).sort()[0];
+  if (withDraft) return withDraft;
+  if (S.ev && days.includes(S.ev.sched.loadIn)) return S.ev.sched.loadIn;
+  return days[0];
+}
+function dayLabel(day) {
+  const sc = (S.ev && S.ev.sched) || {};
+  if (day === sc.loadIn) return "Load-in";
+  if (day === sc.loadOut) return "Load-out";
+  if (sc.showStart && sc.showEnd && day >= sc.showStart && day <= sc.showEnd) return "Show day";
+  if (day === sc.travelIn || day === sc.travelOut) return "Travel";
+  return "";
+}
+function dayTitle(day) { return dayLabel(day) || dayDate(day).toLocaleDateString("en-US", { weekday: "long" }); }
+function dayWithLabel(day) { return fmtDay(day) + (dayLabel(day) ? " · " + dayLabel(day) : ""); }
+// Every push-relevant cell across the show
+function allCells() {
+  const out = [], seen = new Set();
+  const add = (posId, day) => { const k = K(posId, day); if (seen.has(k) || !crewById(posId)) return; seen.add(k); const c = cell(posId, day); if (c.kind !== "none") out.push(c); };
+  for (const k of Object.keys(S.drafts)) { const [p, d] = k.split("|"); add(p, d); }
+  for (const r of S.recs) for (const p of r.posIds) add(p, r.day);
+  return out.sort((a, b) => a.day.localeCompare(b.day) || crewById(a.posId).name.localeCompare(crewById(b.posId).name));
+}
+function pendingCells() { return allCells().filter(c => c.kind === "draft" || c.kind === "edit"); }
+
+// ════════════════════════════════════════════════
+// RENDER
+// ════════════════════════════════════════════════
+const app = () => document.getElementById("app");
+function setScreen(name) {
+  const theme = { shows: "day", gate: "day" }[name] || name;
+  document.body.dataset.screen = theme;
+  const tc = { day: "#F26419", entry: "#E7524C", review: "#0B0B0B", ot: "#CE0A1F" }[theme];
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", tc);
+}
+function render() {
+  setScreen(S.screen);
+  const fn = { gate: renderGate, shows: renderShows, day: renderDay, entry: renderEntry, review: renderReview, ot: renderOt }[S.screen];
+  app().innerHTML = fn();
+  if (S.screen === "day") { const cur = document.querySelector('.tab[aria-current="true"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest", inline: "center" }); }
+}
+function go(screen, replace) {
+  S.screen = screen;
+  const st = { screen, day: S.day, editKey: S.editKey };
+  if (replace) history.replaceState(st, ""); else history.pushState(st, "");
+  render();
+  window.scrollTo(0, 0);
+}
+let toastTimer = 0;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+function renderGate() {
+  return `<div class="gate">
+    <div class="head" style="padding:0"><h1 class="sm">Show Hours</h1><div class="sub s">${esc(S.gateMsg || "Enter the dashboard PIN once on this device.")}</div></div>
+    <label class="f">PIN<input id="pinInput" type="password" inputmode="numeric" autocomplete="off"></label>
+    <button class="cta wide" data-act="pin">Unlock ${IC.arrow}</button>
+  </div>`;
+}
+
+function renderShows() {
+  let body;
+  if (!S.shows) body = `<div class="none">${esc(S.loadErr || "Loading shows…")}</div>`;
+  else if (!S.shows.length) body = `<div class="none">No current shows in your Airtable view.</div>`;
+  else {
+    const t = todayYmd();
+    const row = s => {
+      let n = 0;
+      try { const d = JSON.parse(localStorage.getItem("tt_d_" + s.id) || "{}"); n = Object.values(d).filter(x => x && !x.del && x.s && x.e).length; } catch (e) {}
+      const when = s.start && s.end ? `${fmtDay(s.start)} – ${fmtDay(s.end)}` : "";
+      return `<a class="row" href="?show=${s.id}"><span class="who"><span class="nm">${esc(s.short)}</span><span class="mt">${esc([s.city, when].filter(Boolean).join(" · "))}</span></span>${n ? `<span class="pill y">${n} draft${n > 1 ? "s" : ""}</span>` : IC.arrow}</a>`;
+    };
+    const live = S.shows.filter(s => !s.end || s.end >= t), past = S.shows.filter(s => s.end && s.end < t).reverse();
+    body = (live.length ? `<div class="sec">Now and coming up</div>` + live.map(row).join("") : "")
+         + (past.length ? `<div class="sec">Wrapped in the last ${PICK_LOOKBACK} days</div>` + past.map(row).join("") : "");
+  }
+  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a></div>
+    <div class="head"><h1>Hours</h1><div class="sub">Pick a show</div></div>
+    <div class="list" style="border-top:1px solid var(--line)">${body}</div>`;
+}
+
+function pillFor(c) {
+  if (c.kind === "draft") return `<span class="pill y">${hoursTxt(c.cnt)} · Draft</span>`;
+  if (c.kind === "edit") return `<span class="pill y">${hoursTxt(c.cnt)} · Edited</span>`;
+  if (c.kind === "air") return `<span class="pill k">${IC.check}${hoursTxt(c.cnt)} · In Airtable</span>`;
+  if (c.kind === "dup") return `<span class="pill w">${IC.warn}Already in Airtable</span>`;
+  return `<span class="pill w">${IC.plus}Add hours</span>`;
+}
+function crewRow(c, day) {
+  const x = cell(c.id, day);
+  const bits = [c.role || "Crew"];
+  if (c.status && !/^confirmed$/i.test(c.status)) bits.push(c.status);
+  if (x.kind !== "none") bits.push(fmtRange(x.s, x.e));
+  return `<button class="row" data-act="edit" data-k="${x.k}"><span class="who"><span class="nm">${esc(c.name)}</span><span class="mt">${esc(bits.join(" · "))}</span></span>${pillFor(x)}</button>`;
+}
+function otTotals() {
+  let ot = 0, client = 0, unbilled = 0, inAir = 0, inDraft = 0;
+  const items = [];
+  for (const c of allCells()) {
+    if (c.kind === "dup") continue;
+    if (!c.cnt.ot && !c.c) continue;
+    const draft = c.kind === "draft" || c.kind === "edit";
+    ot += c.cnt.ot; client += c.c; unbilled += Math.max(0, c.cnt.ot - c.c);
+    if (draft) inDraft += c.cnt.ot; else inAir += c.cnt.ot;
+    items.push(c);
+  }
+  return { ot, client, unbilled, inAir, inDraft, items };
+}
+
+function renderDay() {
+  if (!S.loaded) return `<div class="top"><a class="back" href="?">${IC.back}<span>Shows</span></a></div><div class="none">${esc(S.loadErr || "Loading the show…")}</div>`;
+  const day = S.day, days = dayList();
+  const crew = S.crew.filter(c => !c.staff), staff = S.crew.filter(c => c.staff);
+  const sched = crew.filter(c => onDay(c, day) || cell(c.id, day).kind !== "none");
+  const off = crew.filter(c => !sched.includes(c));
+  const logged = sched.filter(c => cell(c.id, day).kind !== "none").length;
+  const tabs = days.map(d => {
+    const cs = S.crew.map(c => cell(c.id, d)).filter(x => x.kind !== "none");
+    const mark = cs.some(x => x.kind === "draft" || x.kind === "edit") ? '<b class="y"></b>' : cs.length ? '<b class="k"></b>' : "";
+    const state = cs.some(x => x.kind === "draft" || x.kind === "edit") ? ", has drafts" : cs.length ? ", in Airtable" : "";
+    return `<button class="tab" data-act="day" data-day="${d}" aria-label="${esc(fmtDay(d, "long") + state)}"${d === day ? ' aria-current="true"' : ""}><span>${esc(fmtDay(d, "tab"))}${mark}</span><i></i></button>`;
+  }).join("");
+  const o = otTotals();
+  const pend = pendingCells();
+  const pendH = pend.reduce((a, c) => a + c.cnt.h, 0), pendOt = pend.reduce((a, c) => a + c.cnt.ot, 0);
+  const staffRows = S.showStaff ? staff.map(c => crewRow(c, day)).join("") : "";
+  const offRows = S.showOff ? off.map(c => crewRow(c, day)).join("") : "";
+  return `<div class="top"><a class="back" href="?">${IC.back}<span>${esc(S.ev.short)}</span></a><span class="stat" id="stat">${esc(statTxt())}</span></div>
+    <div class="head"><h1${dayTitle(day).length > 9 ? ' class="sm"' : ""}>${esc(dayTitle(day))}</h1><div class="sub">${esc(dayLabel(day) ? fmtDay(day, "long") : dayDate(day).toLocaleDateString("en-US", { month: "long", day: "numeric" }))} · ${logged} of ${sched.length} logged</div></div>
+    <div class="tabs" role="group" aria-label="Day">${tabs}</div>
+    <button class="linkrow" data-act="ot"><span>Overtime this show: ${o.ot} h${o.unbilled ? `, ${o.unbilled} not billed` : ""}</span>${IC.arrow}</button>
+    ${S.loadErr ? `<div class="info">${esc(S.loadErr)}</div>` : ""}
+    <div class="list">
+      ${sched.map(c => crewRow(c, day)).join("") || `<div class="none">No crew positions on this show yet.</div>`}
+      ${off.length ? `<button class="fold" data-act="off" aria-expanded="${S.showOff}"><span>${off.length} not scheduled this day</span>${IC.down}</button>${offRows}` : ""}
+      ${staff.length ? `<button class="fold" data-act="staff" aria-expanded="${S.showStaff}"><span>${staff.length} Fuse staff ${S.showStaff ? "shown" : "not shown"}</span>${IC.down}</button>${staffRows}` : ""}
+    </div>
+    <div class="bar">
+      <div><div class="t1">${pend.length ? `${pend.length} draft${pend.length > 1 ? "s" : ""} on this page` : "Nothing waiting to push"}</div>
+      <div class="t2">${pend.length ? `${fmtH(pendH)} crew-hours${pendOt ? ` · ${pendOt} OT` : ""}` : "Drafts stay here until you push"}</div></div>
+      <button class="cta" data-act="review"${pend.length ? "" : " disabled"}>Review and push ${IC.arrow}</button>
+    </div>`;
+}
+
+// ── Entry ──
+function openEntry(k) {
+  const [posId, day] = k.split("|");
+  const x = cell(posId, day);
+  S.editKey = k; S.copyOpen = false;
+  S.form = { s: x.kind === "none" ? "" : x.s, e: x.kind === "none" ? "" : x.e, c: x.c || 0, n: x.n || "", all: false };
+  go("entry");
+}
+function prevEntry(posId, day) {
+  for (let i = 1; i <= 7; i++) { const x = cell(posId, addDays(day, -i)); if (x.kind !== "none" && x.s && x.e) return x; }
+  return null;
+}
+function sameDayRanges(posId, day) {
+  const m = new Map();
+  for (const c of S.crew) {
+    if (c.id === posId) continue;
+    const x = cell(c.id, day);
+    if (x.kind === "none" || !x.s || !x.e) continue;
+    const key = x.s + "|" + x.e;
+    if (!m.has(key)) m.set(key, { s: x.s, e: x.e, who: [] });
+    m.get(key).who.push(c.name.split(" ")[0]);
+  }
+  return [...m.values()];
+}
+function emptyToday(posId, day) {
+  return S.crew.filter(c => !c.staff && c.id !== posId && onDay(c, day) && cell(c.id, day).kind === "none");
+}
+function entryCalc() {
+  const f = S.form, ok = !!(f.s && f.e);
+  const mins = ok ? minsBetween(f.s, f.e) : 0;
+  return { ok, mins, cnt: countHours(mins), over: ok && f.e <= f.s };
+}
+function calcHtml() {
+  const x = entryCalc();
+  if (!x.ok) return `<div><div class="n">–</div><div class="c">set a start and an end</div></div>`;
+  return `<div><div class="n">${fmtH(x.cnt.h)} h</div><div class="c">${x.over ? "ends the next day" : x.cnt.ot ? "rounded up past 10 h" : "time worked"}</div></div>
+    <div class="r">${x.cnt.ot ? `<span class="pill y lg">${x.cnt.ot} h overtime</span><span class="c">anything past ${OT_AFTER} h</span>` : `<span class="c">no overtime</span>`}</div>`;
+}
+function renderEntry() {
+  const [posId, day] = S.editKey.split("|");
+  const c = crewById(posId), x = cell(posId, day), f = S.form;
+  if (!c) return `<div class="none">That person is no longer on the show.</div>`;
+  const tel = String(c.phone || "").replace(/[^\d+]/g, "");
+  const contact = tel ? `<div style="display:flex;gap:8px"><a class="rnd" href="tel:${esc(tel)}" aria-label="Call ${esc(c.name)}, ${esc(fmtPhone(c.phone))}">${IC.phone}</a><a class="rnd" href="sms:${esc(tel)}" aria-label="Text ${esc(c.name)}">${IC.msg}</a></div>` : "";
+  const head = `<div class="top"><button class="back" data-act="cancel"><span>Cancel</span></button><span class="stat">${esc(dayWithLabel(day))}</span></div>
+    <div class="headrow"><div class="head"><h1 class="sm">${esc(c.name)}</h1><div class="sub s">${esc([c.role || "Crew", c.status].filter(Boolean).join(" · "))}</div></div>${contact}</div>`;
+  if (x.kind === "air" && !x.editable) {
+    return head + `<div class="info"><p>Already in Airtable: ${esc(hoursTxt(x.cnt))}</p><p>${x.rs.map(r => esc(`${fmtRange(r.s, r.e)}${r.posIds.length > 1 ? `, shared with ${r.posIds.length - 1} other${r.posIds.length > 2 ? "s" : ""}` : ""}${r.mins > 1440 ? ", spans more than a day" : ""}`)).join("<br>")}</p><p>This entry can't be changed from here without touching other people's hours or days. Edit it in Airtable.</p></div>
+      <div class="bar col"><button class="cta wide" data-act="cancel">Back ${IC.arrow}</button></div>`;
+  }
+  const prev = prevEntry(posId, day), ranges = sameDayRanges(posId, day), empties = emptyToday(posId, day);
+  const copyList = S.copyOpen ? ranges.map((r, i) => `<button class="chip full" data-act="usecopy" data-i="${i}">${esc(fmtRange(r.s, r.e))} · ${esc(r.who.slice(0, 3).join(", "))}${r.who.length > 3 ? " +" + (r.who.length - 3) : ""}</button>`).join("") : "";
+  const state = x.kind === "air" || x.kind === "edit" ? `<div class="info"><p>This entry is already in Airtable. Changes here update that record when you push.</p></div>`
+              : x.kind === "dup" ? `<div class="info"><p>Airtable now has hours for this day (${esc(x.rs.map(r => fmtRange(r.s, r.e)).join(", "))}). This draft won't be pushed. Clear it, or edit the record in Airtable.</p></div>` : "";
+  return head + `
+    <div class="fields">
+      <label class="f">Start<input id="fS" type="time" value="${esc(f.s)}"></label>
+      <label class="f">End<input id="fE" type="time" value="${esc(f.e)}"></label>
+    </div>
+    <div class="chips">
+      <button class="chip" data-act="prev"${prev ? "" : " disabled"}>Same as ${prev ? esc(fmtDay(prev.day, "tab")) : "the day before"}</button>
+      <button class="chip" data-act="copy"${ranges.length ? "" : " disabled"} aria-expanded="${S.copyOpen}">Copy from someone</button>
+      ${copyList}
+    </div>
+    <div class="big" id="calc">${calcHtml()}</div>
+    <div class="step"><div><div class="l1" id="otL">Overtime the client pays</div><div class="l2">whole hours</div></div>
+      <div class="ctl" role="group" aria-labelledby="otL"><button data-act="otminus" aria-label="One hour less">${IC.minusL}</button><output id="fC">${f.c}</output><button data-act="otplus" aria-label="One hour more">${IC.plusL}</button></div></div>
+    <div class="notew"><label class="f">Note<textarea id="fN" rows="3" placeholder="REASON FOR OT: ">${esc(f.n)}</textarea></label></div>
+    ${empties.length && x.kind !== "air" && x.kind !== "edit" ? `<label class="chk"><input id="fAll" type="checkbox"${f.all ? " checked" : ""}><span>Use these times for the ${empties.length} ${empties.length > 1 ? "people" : "person"} with no hours this day</span></label>` : ""}
+    ${state}
+    <div class="bar col">
+      <button class="cta wide" data-act="save">Save draft ${IC.arrow}</button>
+      <div class="line"><span class="t2">Stays on this page until you push.</span>${x.kind === "draft" || x.kind === "edit" || x.kind === "dup" ? `<button class="txtbtn" data-act="clear">${x.kind === "edit" ? "Undo changes" : "Clear hours"}</button>` : ""}</div>
+    </div>`;
+}
+function readForm() {
+  const g = id => document.getElementById(id);
+  if (g("fS")) S.form.s = g("fS").value;
+  if (g("fE")) S.form.e = g("fE").value;
+  if (g("fN")) S.form.n = g("fN").value;
+  if (g("fAll")) S.form.all = g("fAll").checked;
+}
+function saveEntry() {
+  readForm();
+  const f = S.form, [posId, day] = S.editKey.split("|"), x = cell(posId, day);
+  if (!f.s || !f.e) { toast("Set a start and an end time first."); return; }
+  const entry = { s: f.s, e: f.e, c: f.c || 0, n: f.n.trim() };
+  if (x.kind === "air" && entry.s === x.s && entry.e === x.e && entry.c === (x.c || 0) && entry.n === (x.n || "")) { history.back(); return; }   // nothing changed
+  if (x.kind === "air" || x.kind === "edit") entry.rec = x.r.id;
+  setDraft(S.editKey, entry);
+  let extra = 0;
+  if (f.all && !entry.rec) for (const c of emptyToday(posId, day)) { setDraft(K(c.id, day), { s: f.s, e: f.e, c: 0, n: "" }); extra++; }
+  history.back();
+  toast(extra ? `Draft saved for ${extra + 1} people.` : "Draft saved.");
+}
+function clearEntry() {
+  setDraft(S.editKey, { del: true });
+  history.back();
+  toast("Draft cleared.");
+}
+
+// ── Review and push ──
+function renderReview() {
+  const cells = allCells();
+  const news = cells.filter(c => c.kind === "draft"), edits = cells.filter(c => c.kind === "edit"), dups = cells.filter(c => c.kind === "dup");
+  const sel = [...news, ...edits].filter(c => !S.skip[c.k]);
+  const row = (c, right, sub) => `<label class="row"><input type="checkbox" data-act="tick" data-k="${c.k}"${S.skip[c.k] ? "" : " checked"}${S.pushing ? " disabled" : ""}>
+      <span class="who"><span class="nm">${esc(crewById(c.posId).name)}</span><span class="mt">${esc(sub)}</span></span>${right}</label>`;
+  const newRows = news.map(c => row(c, `<span class="rt"><span class="v">${fmtH(c.cnt.h)} h</span>${c.cnt.ot || c.c ? `<span class="mt yl">${c.cnt.ot} OT${c.c ? ` · ${c.c} client` : ""}</span>` : ""}</span>`,
+      `${fmtDay(c.day)} · ${fmtRange(c.s, c.e)}${c.n ? " · note" : ""}`)).join("");
+  const editRows = edits.map(c => {
+    const was = countHours(c.r.mins), ch = [];
+    if (c.s !== c.r.s) ch.push(`start ${fmtT(c.r.s)} → ${fmtT(c.s)}`);
+    if (c.e !== c.r.e) ch.push(`end ${fmtT(c.r.e)} → ${fmtT(c.e)}`);
+    if (c.c !== (c.r.clientOt || 0)) ch.push(`client OT ${c.r.clientOt || 0} → ${c.c}`);
+    if (c.n !== c.r.note) ch.push("note");
+    return row(c, `<span class="rt"><span class="v">${was.h === c.cnt.h ? `${fmtH(c.cnt.h)} h` : `${fmtH(was.h)} h → ${fmtH(c.cnt.h)} h`}</span></span>`, `${fmtDay(c.day)} · ${ch.join(", ")}`);
+  }).join("");
+  const dupRows = dups.map(c => `<div class="row"><span style="width:22px;display:flex;justify-content:center">${IC.check}</span><span class="who"><span class="nm">${esc(crewById(c.posId).name)}</span><span class="mt">${esc(fmtDay(c.day))} · already in Airtable (${esc(c.rs.map(r => fmtRange(r.s, r.e)).join(", "))})</span></span><span class="rt"><span class="mt">draft held</span></span></div>`).join("");
+  const nNew = sel.filter(c => c.kind === "draft").length, nEd = sel.length - nNew;
+  const hrs = sel.filter(c => c.kind === "draft").reduce((a, c) => a + c.cnt.h, 0), ot = sel.reduce((a, c) => a + c.cnt.ot, 0);
+  return `<div class="top"><button class="back" data-act="cancel">${IC.back}<span>Back</span></button></div>
+    <div class="head"><h1>Review</h1><div class="sub s">${esc(S.ev.short)} · untick anything to hold it back</div></div>
+    <div class="list">
+      ${news.length ? `<div class="sec">New records · ${news.length}</div>${newRows}` : ""}
+      ${edits.length ? `<div class="sec">Changes to records already in Airtable · ${edits.length}</div>${editRows}` : ""}
+      ${dups.length ? `<div class="sec">Left alone · ${dups.length}</div>${dupRows}` : ""}
+      ${!news.length && !edits.length ? `<div class="none">Nothing to push.</div>` : ""}
+      ${S.pushErr ? `<div class="info"><p>${esc(S.pushErr)}</p><p>Nothing was lost. The drafts that did not go are still here.</p></div>` : ""}
+    </div>
+    <div class="bar col">
+      <div class="line"><span class="t1">${nNew} new · ${nEd} change${nEd === 1 ? "" : "s"}</span><span class="t2">${fmtH(hrs)} new crew-hours${ot ? ` · ${ot} OT` : ""}</span></div>
+      <button class="cta wide" data-act="push"${sel.length && !S.pushing ? "" : " disabled"}>${S.pushing ? "Pushing…" : `Push ${sel.length} to Airtable`} ${IC.arrow}</button>
+      <span class="t2">Times go in as typed; Airtable shows them in Central. Airtable's own hours column rounds down, so it can read an hour lower than this page. Nothing is ever deleted.</span>
+    </div>`;
+}
+function fieldsFor(c) {
+  const over = c.e <= c.s;
+  const f = { "Start Time": new Date(wallToUtc(c.day, c.s, 0)).toISOString(), "End Time": new Date(wallToUtc(c.day, c.e, over ? 1 : 0)).toISOString() };
+  if (c.kind === "draft") {
+    f["Event"] = [S.eventId]; f["Position"] = [c.posId];
+    if (c.n) f["Notes"] = c.n;
+    if (c.c > 0) f["Client responsible Overtime hrs"] = c.c;
+  } else {
+    f["Notes"] = c.n;
+    if (c.c > 0 || c.r.clientOt != null) f["Client responsible Overtime hrs"] = c.c;
+  }
+  return f;
+}
+async function doPush() {
+  if (S.pushing) return;
+  S.pushing = true; S.pushErr = ""; render();
+  let done = 0;
+  try {
+    await loadRecsOnly();                                   // look again first: someone may have entered hours meanwhile
+    const sel = pendingCells().filter(c => !S.skip[c.k]);
+    const news = sel.filter(c => c.kind === "draft"), edits = sel.filter(c => c.kind === "edit");
+    for (let i = 0; i < news.length; i += 10) {
+      const batch = news.slice(i, i + 10);
+      await api(TT_TBL, {}, "POST", null, { records: batch.map(c => ({ fields: fieldsFor(c) })) });
+      batch.forEach(c => setDraft(c.k, { del: true }));
+      done += batch.length;
+    }
+    for (let i = 0; i < edits.length; i += 10) {
+      const batch = edits.slice(i, i + 10);
+      await api(TT_TBL, {}, "PATCH", null, { records: batch.map(c => ({ id: c.r.id, fields: fieldsFor(c) })) });
+      batch.forEach(c => setDraft(c.k, { del: true }));
+      done += batch.length;
+    }
+  } catch (err) {
+    S.pushErr = `Airtable refused part of the push (${err.message}). ${done} went through.`;
+  }
+  try { await loadRecsOnly(); } catch (e) {}
+  S.pushing = false; S.skip = {};
+  if (S.pushErr) { render(); return; }
+  history.back();
+  toast(`${done} pushed to Airtable.`);
+}
+
+// ── Overtime, whole show ──
+function otItemHtml(c, label) {
+  const draft = c.kind === "draft" || c.kind === "edit";
+  return `<div class="it"><div class="l"><span>${esc(label)} · ${esc(fmtRange(c.s, c.e))}</span><span class="pill ${draft ? "y" : "k"}">${c.cnt.ot} OT${c.c ? ` · ${c.c} client` : ""} · ${draft ? "Draft" : "In Airtable"}</span></div>
+    ${c.n ? `<span class="nt">${esc(c.n)}</span>` : c.cnt.ot ? `<span class="pill w">${IC.warn}No reason noted yet</span>` : ""}</div>`;
+}
+function otGroups(o) {
+  const by = S.otMode === "person" ? c => c.posId : c => c.day;
+  const m = new Map();
+  for (const c of o.items) { const g = by(c); if (!m.has(g)) m.set(g, []); m.get(g).push(c); }
+  let groups = [...m.entries()].map(([g, items]) => ({ g, items, ot: items.reduce((a, c) => a + c.cnt.ot, 0), client: items.reduce((a, c) => a + c.c, 0) }));
+  if (S.otMode === "person") groups.sort((a, b) => b.ot - a.ot || crewById(a.g).name.localeCompare(crewById(b.g).name));
+  else groups.sort((a, b) => a.g.localeCompare(b.g));
+  return groups;
+}
+function otSummaryText() {
+  const o = otTotals(), lines = [`Overtime: ${S.ev.name}`, `${o.ot} h overtime so far · ${o.client} h client pays · ${o.unbilled} h not billed`, ""];
+  const prev = S.otMode; S.otMode = "person";
+  for (const g of otGroups(o)) {
+    const c = crewById(g.g);
+    lines.push(`${c.name}${c.role ? " (" + c.role + ")" : ""}: ${g.ot} h OT, ${g.client} h client`);
+    for (const x of g.items) lines.push(`  ${fmtDay(x.day)} ${fmtRange(x.s, x.e)}: ${x.cnt.ot} OT${x.c ? `, ${x.c} client` : ""}${x.kind === "air" ? "" : " (draft, not in Airtable yet)"}${x.n ? " – " + x.n.replace(/\s*\n\s*/g, " ") : ""}`);
+  }
+  S.otMode = prev;
+  return lines.join("\n");
+}
+function renderOt() {
+  const o = otTotals(), groups = otGroups(o);
+  const last = allCells().map(c => c.day).sort().pop();
+  const body = groups.map(g => {
+    if (S.otMode === "person") {
+      const c = crewById(g.g);
+      return `<div class="grp"><div class="gh"><span><div class="nm">${esc(c.name)}</div><div class="mt">${esc(c.role || "Crew")}</div></span><span style="text-align:right"><div class="n">${g.ot} h</div><div class="mt">${g.client} client</div></span></div>${g.items.map(x => otItemHtml(x, fmtDay(x.day))).join("")}</div>`;
+    }
+    return `<div class="grp"><div class="gh"><span><div class="nm">${esc(fmtDay(g.g, "long"))}</div><div class="mt">${esc(dayLabel(g.g) || "")}</div></span><span style="text-align:right"><div class="n">${g.ot} h</div><div class="mt">${g.client} client</div></span></div>${g.items.map(x => otItemHtml(x, crewById(x.posId).name)).join("")}</div>`;
+  }).join("");
+  const withOt = new Set(o.items.map(c => c.posId)).size, rest = S.crew.filter(c => !c.staff).length - withOt;
+  return `<div class="top"><button class="back" data-act="cancel">${IC.back}<span>Back</span></button></div>
+    <div class="head"><h1>Overtime</h1><div class="sub s">${esc(S.ev.short)} · whole show${last ? ", through " + esc(fmtDay(last)) : ""}</div></div>
+    <div class="tot"><div><div class="n">${o.ot} h</div><div class="c">so far</div></div><div><div class="n">${o.client} h</div><div class="c">client pays</div></div><div><div class="n${o.unbilled ? " yl" : ""}">${o.unbilled} h</div><div class="c">not billed</div></div></div>
+    <div class="totnote">${o.inAir} h already in Airtable · ${o.inDraft} h still in drafts</div>
+    <div class="tabs txt" role="group" aria-label="Group overtime by">
+      <button class="tab" data-act="otmode" data-m="person" aria-pressed="${S.otMode === "person"}"${S.otMode === "person" ? ' aria-current="true"' : ""}><span>By person</span><i></i></button>
+      <button class="tab" data-act="otmode" data-m="day" aria-pressed="${S.otMode === "day"}"${S.otMode === "day" ? ' aria-current="true"' : ""}><span>By day</span><i></i></button>
+    </div>
+    <div class="list">${body || `<div class="none">No overtime logged on this show.</div>`}
+      ${S.otMode === "person" && rest > 0 && groups.length ? `<div class="fold"><span>${rest} ${rest > 1 ? "people" : "person"} with no overtime</span></div>` : ""}</div>
+    <div class="bar col"><button class="cta wide" data-act="copyot"${groups.length ? "" : " disabled"}>Copy overtime summary ${IC.arrow}</button>
+      <span class="t2">Counts drafts and what is already in Airtable, so the total is the whole show. Not billed is overtime minus what the client pays.</span></div>`;
+}
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; } catch (e) {}
+  try { const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e) { return false; }
+}
+
+// ════════════════════════════════════════════════
+// EVENTS
+// ════════════════════════════════════════════════
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  const act = el.dataset.act;
+  if (act === "tick") { if (el.checked) delete S.skip[el.dataset.k]; else S.skip[el.dataset.k] = 1; render(); return; }
+  if (act === "pin") { tryPin(); return; }
+  if (act === "day") { S.day = el.dataset.day; history.replaceState({ screen: "day", day: S.day }, ""); render(); return; }
+  if (act === "staff") { S.showStaff = !S.showStaff; render(); return; }
+  if (act === "off") { S.showOff = !S.showOff; render(); return; }
+  if (act === "edit") { openEntry(el.dataset.k); return; }
+  if (act === "ot") { go("ot"); return; }
+  if (act === "review") { S.skip = {}; S.pushErr = ""; go("review"); return; }
+  if (act === "cancel") { history.back(); return; }
+  if (act === "otmode") { S.otMode = el.dataset.m; render(); return; }
+  if (act === "copyot") { toast((await copyText(otSummaryText())) ? "Overtime summary copied." : "Could not copy on this device."); return; }
+  if (act === "push") { doPush(); return; }
+  if (S.screen !== "entry") return;
+  readForm();
+  const [posId, day] = S.editKey.split("|");
+  if (act === "save") { saveEntry(); return; }
+  if (act === "clear") { clearEntry(); return; }
+  if (act === "otplus") S.form.c = Math.min(24, (S.form.c || 0) + 1);
+  if (act === "otminus") S.form.c = Math.max(0, (S.form.c || 0) - 1);
+  if (act === "prev") { const p = prevEntry(posId, day); if (p) { S.form.s = p.s; S.form.e = p.e; } }
+  if (act === "copy") S.copyOpen = !S.copyOpen;
+  if (act === "usecopy") { const r = sameDayRanges(posId, day)[+el.dataset.i]; if (r) { S.form.s = r.s; S.form.e = r.e; } S.copyOpen = false; }
+  render();
+});
+document.addEventListener("input", e => {
+  if (S.screen !== "entry") return;
+  if (e.target.id === "fS" || e.target.id === "fE") { readForm(); const c = document.getElementById("calc"); if (c) c.innerHTML = calcHtml(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pinInput") tryPin(); });
+window.addEventListener("popstate", e => {
+  const st = e.state || { screen: S.eventId ? "day" : "shows" };
+  S.screen = st.screen;
+  if (st.day) S.day = st.day;
+  if (st.editKey) S.editKey = st.editKey;
+  if (S.screen === "entry" && !S.form) S.screen = "day";
+  render();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !S.eventId || S.screen === "gate") return;
+  if (Object.keys(pending).length) syncUp(); else syncDown();
+  if (S.screen === "day" && Date.now() - lastLoad > 5 * 60 * 1000) { lastLoad = Date.now(); loadShow(); }
+});
+window.addEventListener("online", () => { if (S.eventId) syncUp(); });
+
+// ════════════════════════════════════════════════
+// PIN GATE + BOOT
+// ════════════════════════════════════════════════
+let lastLoad = 0;
+async function tryPin() {
+  const inp = document.getElementById("pinInput"), v = inp ? inp.value.trim() : "";
+  if (!v) return;
+  try {
+    const res = await fetch(`${WORKER}/v0/${BASE}/${EVENTS_TBL}?maxRecords=1&fields%5B%5D=Name&key=${encodeURIComponent(v)}`);
+    if (res.status === 401) { S.gateMsg = "Wrong PIN. Try again."; render(); return; }
+    if (!res.ok) { S.gateMsg = "Connection problem (" + res.status + ")."; render(); return; }
+    localStorage.setItem("dash_pin", v);
+    boot();
+  } catch (e) { S.gateMsg = "Network error. Check the connection."; render(); }
+}
+async function loadShows() {
+  try {
+    const recs = await api(EVENTS_TBL, { view: IQRAL_VIEW, filterByFormula: `IS_AFTER({Timeline End},DATEADD(TODAY(),-${PICK_LOOKBACK},'days'))`, "fields[]": ["Name","Timeline Start","Timeline End","Venue City"] });
+    S.shows = recs.map(normEvent).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+    S.loadErr = "";
+  } catch (err) {
+    if (err.auth) { localStorage.removeItem("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; render(); return; }
+    S.loadErr = "Could not load shows: " + err.message;
+  }
+  render();
+}
+function boot() {
+  const id = new URLSearchParams(location.search).get("show") || "";
+  S.gateMsg = "";
+  if (!pin()) { S.screen = "gate"; render(); return; }
+  if (!isRec(id)) {
+    S.eventId = ""; S.screen = "shows";
+    history.replaceState({ screen: "shows" }, "");
+    render(); loadShows(); return;
+  }
+  S.eventId = id; S.screen = "day";
+  loadLocal();
+  try {                                           // instant open from the last copy, then refresh live
+    const c = JSON.parse(localStorage.getItem(ckey()) || "null");
+    if (c && c.ev) applyShow(c.ev, c.crew || [], c.recs || []);
+  } catch (e) {}
+  history.replaceState({ screen: "day", day: S.day }, "");
+  render();
+  lastLoad = Date.now();
+  loadShow().then(() => { if (S.loaded) document.title = "Hours · " + S.ev.short; });
+  syncDown();
+}
+boot();
+</script>
+</body>
+</html>

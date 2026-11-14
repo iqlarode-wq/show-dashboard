@@ -1,4 +1,4 @@
-# Show Ops Dashboard — SETUP (updated 2026-10-30, build r14.1 — built, awaiting push + secret + test email)
+# Show Ops Dashboard — SETUP (updated 2026-10-30, build r14.1 — LIVE; InfoDoc send deployed + verified)
 
 **Live:** https://fuse-dashboard-proxy.iqlarodework.workers.dev/ — served by Cloudflare, PIN-gated (enforced; enter once per device).
 Data is fetched live from Airtable on every open. No daily regeneration. No push needed for data changes.
@@ -21,6 +21,7 @@ Data is fetched live from Airtable on every open. No daily regeneration. No push
 |---|---|
 | `index.html` | **Live page** (~133 KB). Fetches Airtable through the worker; PIN gate; all UI, including Radar. |
 | `worker.js` | **Live worker** (`fuse-dashboard-proxy`). Holds `AIRTABLE_PAT` + `DASH_PIN` server-side. Routes: `/v0/appcbc1CDJKyKb8db/*` proxy, `/upload` + `/delete-file` (Files table only), `/notes` (KV), `/radar` (KV), `/tmp/*`. |
+| `time.html` | **Show Hours page** (`/time`, `/time?show=<event id>`). Crew hours per day, drafts held on the page, pushed to Airtable Time Tracking on Iq's tap. Docs: `~/Documents/Work Shortcut/Work Shortcut/docs/show-time-tracking/`. |
 | `wrangler.toml` | Worker config. Serves `./public` as static assets. KV: `TEMP_FILES`, `DASH_NOTES`. |
 | `push-dashboard.sh` | Deploy script — see below. |
 | `public/index.html` | Copy the push script makes. Don't edit. |
@@ -60,6 +61,10 @@ Radar is the home view (first row of the list; `selectedId === "radar"`). It is 
 ## My tasks (added 2026-10-08, r9)
 
 Each show has a "My tasks" panel (lazy-loaded). Tapping a circle sets Task Status to one of `Not Started | In Process | Done | Not Needed`; "Mark all done" on a group takes two taps. These are Iq's own taps and PATCH the Tasks table through the worker, same path as PM Notes. Claude never calls these writes.
+
+## Show Hours (t1, 2026-11-14 — built, not yet deployed)
+
+`time.html` is a second page on the same worker, same PIN. Reads Events, EventPositions and Time Tracking (`tbl3IbfS8Elvlkddx`); writes Time Tracking only when Iq taps Push (create and update, never delete). Drafts live in `localStorage tt_d_<eventId>` and are mirrored to the worker route `/timedrafts` (KV `DASH_NOTES`, key `tt_<eventId>`). Hours rule: past 10 hours, round up to the next whole hour. Times typed are stored as that clock time in Central. The dashboard links to it from every show page (r15). Tests: `docs/show-time-tracking/test-harness/time_test.mjs` and `docs/show-ops-dashboard/test-harness/timedrafts_worker_test.mjs`. The push script validates and ships `time.html` with `index.html`.
 
 ## Deploy — only when page or worker code changes
 

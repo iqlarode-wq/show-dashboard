@@ -51,6 +51,34 @@ if command -v node >/dev/null 2>&1; then
     fi
 fi
 
+# Show Hours page (time.html) — same rules: sane size, key pieces present, script parses.
+TIME_FILE="$REPO_DIR/time.html"
+TBYTES=$(wc -c < "$TIME_FILE" 2>/dev/null)
+if [ -z "$TBYTES" ] || [ "$TBYTES" -lt 15000 ] || [ "$TBYTES" -gt 300000 ]; then
+    echo "❌ FAIL: time.html is missing or an unexpected size ($TBYTES bytes)."
+    ERRORS=$((ERRORS + 1))
+fi
+for TOKEN in "fuse-dashboard-proxy" "tbl3IbfS8Elvlkddx" "function countHours" "function wallToUtc" "async function doPush" "function renderDay" "function renderReview" "function renderOt" "/timedrafts" "dash_pin"; do
+    if ! grep -q "$TOKEN" "$TIME_FILE"; then
+        echo "❌ FAIL: time.html is missing a critical piece: $TOKEN"
+        ERRORS=$((ERRORS + 1))
+    fi
+done
+if command -v node >/dev/null 2>&1; then
+    awk '/<script>/{f=1;next} /<\/script>/{f=0} f' "$TIME_FILE" > /tmp/time-check.js
+    if ! node --check /tmp/time-check.js 2>/tmp/time-check-err; then
+        echo "❌ FAIL: JavaScript syntax error in time.html:"
+        cat /tmp/time-check-err
+        ERRORS=$((ERRORS + 1))
+    fi
+    cp "$REPO_DIR/worker.js" /tmp/worker-check.mjs   # .mjs so older Node versions read it as a module
+    if ! node --check /tmp/worker-check.mjs 2>/tmp/worker-check-err; then
+        echo "❌ FAIL: JavaScript syntax error in worker.js:"
+        cat /tmp/worker-check-err
+        ERRORS=$((ERRORS + 1))
+    fi
+fi
+
 if [ "$ERRORS" -gt 0 ]; then
     echo ""
     echo "🚫 BLOCKED: $ERRORS validation error(s). Fix the issues before deploying."
@@ -65,6 +93,7 @@ echo ""
 # ══════════════════════════════════════════════════════
 mkdir -p "$REPO_DIR/public"
 cp "$FILE" "$REPO_DIR/public/index.html"
+cp "$TIME_FILE" "$REPO_DIR/public/time.html"
 
 echo "☁️  Deploying to Cloudflare..."
 npx wrangler deploy
@@ -76,6 +105,7 @@ fi
 echo ""
 echo "✅ Dashboard live at:"
 echo "   https://fuse-dashboard-proxy.iqlarodework.workers.dev/"
+echo "   https://fuse-dashboard-proxy.iqlarodework.workers.dev/time   (Show Hours)"
 echo ""
 
 # ══════════════════════════════════════════════════════
@@ -84,7 +114,7 @@ echo ""
 git config user.email "iqlarode@gmail.com" 2>/dev/null
 git config user.name "Iq" 2>/dev/null
 
-git add index.html public/index.html worker.js push-dashboard.sh wrangler.toml SETUP.md 2>/dev/null
+git add index.html public/index.html time.html public/time.html worker.js push-dashboard.sh wrangler.toml SETUP.md 2>/dev/null
 if ! git diff --cached --quiet 2>/dev/null; then
     git commit -m "Update dashboard $(date '+%Y-%m-%d %H:%M')"
 fi

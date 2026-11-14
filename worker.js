@@ -5,7 +5,7 @@
 //   AIRTABLE_PAT — Airtable personal access token (existing)
 //   DASH_PIN     — shared PIN; every request must include ?key=<PIN>.
 //                  If DASH_PIN is not set, requests are allowed (pre-migration mode).
-// KV Namespaces: TEMP_FILES (temporary file upload storage), DASH_NOTES (Granola notes, Radar analyst catches, flag state)
+// KV Namespaces: TEMP_FILES (temporary file upload storage), DASH_NOTES (Granola notes, Radar analyst catches, flag state, time tracking drafts tt_<eventId>)
 // Secrets: AIRTABLE_PAT, DASH_PIN, INFODOC_FLOW_URL (r14, the Power Automate URL the InfoDoc button posts to), optional INFODOC_FROM
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
@@ -364,6 +364,46 @@ export default {
           for (const k of Object.keys(cur.items)) if ((cur.items[k].t || 0) < cutoff) delete cur.items[k];
           cur.updatedAt = new Date().toISOString();
           await env.DASH_NOTES.put('flags_index', JSON.stringify(cur));
+          return json(cur);
+        }
+        return json({ error: 'Method not allowed' }, 405);
+      }
+
+      // ═══ Time tracking drafts (t1): hours typed on the Show Hours page, held until Iq pushes them ═══
+      // One KV entry per show ("tt_<eventId>"). GET returns { items }. POST { items: { "<positionId>|YYYY-MM-DD": entry } }
+      // merges per key, newest `t` wins, so phone and laptop agree. An entry is { s, e, c, n, t, rec?, del? };
+      // del marks a draft that was cleared or pushed. Nothing here touches Airtable.
+      if (url.pathname === '/timedrafts') {
+        const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { ...cors, 'Content-Type': 'application/json' } });
+        const eventId = url.searchParams.get('eventId') || '';
+        if (!/^rec[A-Za-z0-9]{14}$/.test(eventId)) return json({ error: 'missing or invalid eventId' }, 400);
+        const kvKey = 'tt_' + eventId;
+        let cur;
+        try { cur = JSON.parse((await env.DASH_NOTES.get(kvKey)) || '{}'); } catch (e) { cur = {}; }
+        if (!cur || typeof cur.items !== 'object' || !cur.items) cur = { items: {} };
+        if (request.method === 'GET') return json(cur);
+        if (request.method === 'POST') {
+          const body = await request.text();
+          if (body.length > 200000) return json({ error: 'too large' }, 413);
+          let parsed;
+          try { parsed = JSON.parse(body); } catch (e) { parsed = null; }
+          if (!parsed || typeof parsed.items !== 'object' || !parsed.items || Array.isArray(parsed.items)) {
+            return json({ error: 'expected JSON with an items object' }, 400);
+          }
+          const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
+          for (const [k, v] of Object.entries(parsed.items)) {
+            if (!/^rec[A-Za-z0-9]{14}\|\d{4}-\d{2}-\d{2}$/.test(k) || !v || typeof v !== 'object' || typeof v.t !== 'number') continue;
+            if (cur.items[k] && v.t <= (cur.items[k].t || 0)) continue;
+            if (v.del === true) { cur.items[k] = { del: true, t: v.t }; continue; }
+            if (!hm.test(v.s) || !hm.test(v.e)) continue;
+            const clean = { s: v.s, e: v.e, c: Math.max(0, Math.min(24, Math.round(Number(v.c) || 0))), n: String(v.n || '').slice(0, 4000), t: v.t };
+            if (typeof v.rec === 'string' && /^rec[A-Za-z0-9]{14}$/.test(v.rec)) clean.rec = v.rec;
+            cur.items[k] = clean;
+          }
+          const cutoff = Date.now() - 60 * 86400000;   // cleared / pushed markers are forgotten after two months
+          for (const k of Object.keys(cur.items)) if (cur.items[k].del && (cur.items[k].t || 0) < cutoff) delete cur.items[k];
+          cur.updatedAt = new Date().toISOString();
+          await env.DASH_NOTES.put(kvKey, JSON.stringify(cur));
           return json(cur);
         }
         return json({ error: 'Method not allowed' }, 405);
