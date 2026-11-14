@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap">
 <title>Show Hours</title>
-<!-- build: 2026-11-14 t1 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
+<!-- build: 2026-11-14 t1.2 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
 <style>
   /* One flat colour per screen: orange = the day, coral = one person's hours, black = review before pushing, red = overtime.
      Big light headline, small dark text, thin white hairlines, yellow pill for the one main action. */
@@ -77,6 +77,13 @@
   .fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 8px 20px; font-size: 13px; text-align: left; }
   .sec { padding: 14px 20px 8px 20px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--sub); }
   .none { padding: 18px 20px; font-size: 14px; }
+  .askh { padding: 14px 20px 8px 20px; font-size: 14px; font-weight: 700; }
+  .askh span { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; }
+  .row.q { cursor: default; }
+  .row .two { display: flex; gap: 8px; flex: none; }
+  .mini { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .mini.y { background: var(--yellow); color: var(--ink); }
+  .mini.o { border: 1.5px solid #FFFFFF; }
   .yl { color: var(--yellow); }
 
   .bar { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; }
@@ -284,13 +291,14 @@ const IC = {
 // STATE
 // ════════════════════════════════════════════════
 const S = {
-  eventId: "", ev: null, crew: [], recs: [], byKey: {}, drafts: {},
+  eventId: "", ev: null, crew: [], recs: [], byKey: {}, drafts: {}, choices: {},
   screen: "day", day: "", editKey: "", form: null, copyOpen: false,
-  showStaff: false, showOff: false, otMode: "person", skip: {}, pushing: false, pushErr: "",
+  showStaff: false, showOff: false, showIgnored: false, otMode: "person", skip: {}, pushing: false, pushErr: "",
   backup: { ok: false, at: 0 }, loadErr: "", loaded: false, shows: null
 };
 const dkey = () => "tt_d_" + S.eventId;
 const ckey = () => "tt_cache_" + S.eventId;
+const chkey = () => "tt_c_" + S.eventId;
 const K = (posId, day) => posId + "|" + day;
 
 // ════════════════════════════════════════════════
@@ -315,8 +323,11 @@ function normCrew(p) {
   const starts = [].concat(f["Start (from Timeline Dates)"] || []), ends = [].concat(f["End (from Timeline Dates)"] || []);
   let stints = starts.map((a, i) => ({ a: toYmd(a), b: toYmd(ends[i]) })).filter(x => x.a || x.b);
   if (!stints.length && (f["Timeline Start"] || f["Timeline End"])) stints = [{ a: toYmd(f["Timeline Start"]), b: toYmd(f["Timeline End"]) }];
-  return { id: p.id, name: raw.replace(/^\*/, "").replace(/\s+/g, " ").trim(), role, staff: role === "Staff",
-           status: String(f["Status"] || "").trim(), phone: first(f["Phone Number (from Crew)"]) || "", stints };
+  const status = String(f["Status"] || "").trim();
+  // "Empty" with a name attached means no role was assigned yet, or the person was cut (Iq, 2026-11-14).
+  // The page asks Iq, per person per show: track their hours, or ignore them. See choiceOf().
+  return { id: p.id, name: raw.replace(/^\*/, "").replace(/\s+/g, " ").trim(), role, staff: role === "Staff", empty: /^empty$/i.test(status),
+           status, phone: first(f["Phone Number (from Crew)"]) || "", stints };
 }
 function normRec(r) {
   const f = r.fields || {};
@@ -338,7 +349,7 @@ function indexRecs() {
 }
 function applyShow(ev, crew, recs) {
   S.ev = ev;
-  S.crew = crew.filter(c => c.name && !/^empty$/i.test(c.status))
+  S.crew = crew.filter(c => c.name)
                .sort((a, b) => (a.staff - b.staff) || a.name.localeCompare(b.name));
   S.recs = recs;
   indexRecs();
@@ -377,9 +388,21 @@ async function loadRecsOnly() {
 // Nothing here touches Airtable. A draft is { s, e, c, n, t, rec?, del? } keyed "posId|YYYY-MM-DD".
 // ════════════════════════════════════════════════
 let pending = {};
+let pendingCh = {};
 let syncTimer = 0;
+// Track / ignore answers for named positions marked Empty: { posId: { v: "track" | "ignore", t } }
+function choiceOf(c) { const x = S.choices[c.id]; return x ? x.v : ""; }
+function tracked(c) { return !c.empty || choiceOf(c) === "track"; }
+function setChoice(posId, v) {
+  S.choices[posId] = { v, t: Date.now() };
+  pendingCh[posId] = S.choices[posId];
+  try { localStorage.setItem(chkey(), JSON.stringify(S.choices)); } catch (e) {}
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncUp, 600);
+}
 function loadLocal() {
   try { S.drafts = JSON.parse(localStorage.getItem(dkey()) || "{}") || {}; } catch (e) { S.drafts = {}; }
+  try { S.choices = JSON.parse(localStorage.getItem(chkey()) || "{}") || {}; } catch (e) { S.choices = {}; }
   const old = Date.now() - 45 * 86400000;      // forget cleared or pushed markers after 45 days
   for (const k of Object.keys(S.drafts)) if (S.drafts[k].del && (S.drafts[k].t || 0) < old) delete S.drafts[k];
 }
@@ -393,8 +416,13 @@ function setDraft(k, entry) {
   syncTimer = setTimeout(syncUp, 600);
 }
 function draftUrl() { return `${WORKER}/timedrafts?eventId=${S.eventId}&key=${encodeURIComponent(pin())}`; }
-function mergeRemote(items) {
+function mergeRemote(items, choices) {
   let changed = false;
+  for (const [k, v] of Object.entries(choices || {})) {
+    if (!v || typeof v.t !== "number" || (v.v !== "track" && v.v !== "ignore")) continue;
+    if (!S.choices[k] || v.t > (S.choices[k].t || 0)) { S.choices[k] = v; changed = true; }
+  }
+  if (changed) { try { localStorage.setItem(chkey(), JSON.stringify(S.choices)); } catch (e) {} }
   for (const [k, v] of Object.entries(items || {})) {
     if (!v || typeof v.t !== "number") continue;
     if (!S.drafts[k] || v.t > (S.drafts[k].t || 0)) { S.drafts[k] = v; changed = true; }
@@ -402,16 +430,17 @@ function mergeRemote(items) {
   if (changed) { saveLocal(); if (S.screen !== "entry") render(); }
 }
 async function syncUp() {
-  const items = pending; pending = {};
-  if (!Object.keys(items).length) return;
+  const items = pending, choices = pendingCh; pending = {}; pendingCh = {};
+  if (!Object.keys(items).length && !Object.keys(choices).length) return;
   try {
-    const res = await fetch(draftUrl(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+    const res = await fetch(draftUrl(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items, choices }) });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
     S.backup = { ok: true, at: Date.now() };
-    mergeRemote(data.items);
+    mergeRemote(data.items, data.choices);
   } catch (e) {
     for (const [k, v] of Object.entries(items)) if (!pending[k]) pending[k] = v;   // keep them queued
+    for (const [k, v] of Object.entries(choices)) if (!pendingCh[k]) pendingCh[k] = v;
     S.backup = { ok: false, at: 0 };
   }
   paintStat();
@@ -421,11 +450,12 @@ async function syncDown() {
     const res = await fetch(draftUrl());
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
-    const remote = data.items || {};
+    const remote = data.items || {}, remoteCh = data.choices || {};
     S.backup = { ok: true, at: Date.now() };
-    mergeRemote(remote);
+    mergeRemote(remote, remoteCh);
     for (const [k, v] of Object.entries(S.drafts)) if (!remote[k] || (remote[k].t || 0) < (v.t || 0)) pending[k] = v;
-    if (Object.keys(pending).length) await syncUp();
+    for (const [k, v] of Object.entries(S.choices)) if (!remoteCh[k] || (remoteCh[k].t || 0) < (v.t || 0)) pendingCh[k] = v;
+    if (Object.keys(pending).length || Object.keys(pendingCh).length) await syncUp();
   } catch (e) { S.backup = { ok: false, at: 0 }; }
   paintStat();
 }
@@ -604,8 +634,14 @@ function renderDay() {
   if (!S.loaded) return `<div class="top"><a class="back" href="?">${IC.back}<span>Shows</span></a></div><div class="none">${esc(S.loadErr || "Loading the show…")}</div>`;
   const day = S.day, days = dayList();
   const crew = S.crew.filter(c => !c.staff), staff = S.crew.filter(c => c.staff);
-  const sched = crew.filter(c => onDay(c, day) || cell(c.id, day).kind !== "none");
-  const off = crew.filter(c => !sched.includes(c));
+  const sched = crew.filter(c => (tracked(c) && onDay(c, day)) || cell(c.id, day).kind !== "none");
+  const ask = crew.filter(c => c.empty && !choiceOf(c) && !sched.includes(c));
+  const ignored = crew.filter(c => c.empty && choiceOf(c) === "ignore" && !sched.includes(c));
+  const off = crew.filter(c => !sched.includes(c) && !ask.includes(c) && !ignored.includes(c));
+  const why = c => c.role ? c.role + " · marked Empty" : "No role assigned · marked Empty";
+  const askHtml = ask.length ? `<div class="askh">${ask.length} marked Empty in Airtable. Track their hours?<span>Empty with a name means no role yet, or they were cut. Your answer is kept for this show.</span></div>`
+    + ask.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.name)}</span><span class="mt">${esc(why(c))}</span></span><span class="two"><button class="mini y" data-act="choose" data-p="${c.id}" data-v="track">Track</button><button class="mini o" data-act="choose" data-p="${c.id}" data-v="ignore">Ignore</button></span></div>`).join("") : "";
+  const ignoredRows = S.showIgnored ? ignored.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.name)}</span><span class="mt">${esc(why(c))}</span></span><span class="two"><button class="mini o" data-act="choose" data-p="${c.id}" data-v="track">Track instead</button></span></div>`).join("") : "";
   const logged = sched.filter(c => cell(c.id, day).kind !== "none").length;
   const tabs = days.map(d => {
     const cs = S.crew.map(c => cell(c.id, d)).filter(x => x.kind !== "none");
@@ -624,8 +660,10 @@ function renderDay() {
     <button class="linkrow" data-act="ot"><span>Overtime this show: ${o.ot} h${o.unbilled ? `, ${o.unbilled} not billed` : ""}</span>${IC.arrow}</button>
     ${S.loadErr ? `<div class="info">${esc(S.loadErr)}</div>` : ""}
     <div class="list">
-      ${sched.map(c => crewRow(c, day)).join("") || `<div class="none">No crew positions on this show yet.</div>`}
+      ${askHtml}
+      ${sched.map(c => crewRow(c, day)).join("") || (ask.length ? "" : `<div class="none">No crew positions on this show yet.</div>`)}
       ${off.length ? `<button class="fold" data-act="off" aria-expanded="${S.showOff}"><span>${off.length} not scheduled this day</span>${IC.down}</button>${offRows}` : ""}
+      ${ignored.length ? `<button class="fold" data-act="ignored" aria-expanded="${S.showIgnored}"><span>${ignored.length} ignored (marked Empty)</span>${IC.down}</button>${ignoredRows}` : ""}
       ${staff.length ? `<button class="fold" data-act="staff" aria-expanded="${S.showStaff}"><span>${staff.length} Fuse staff ${S.showStaff ? "shown" : "not shown"}</span>${IC.down}</button>${staffRows}` : ""}
     </div>
     <div class="bar">
@@ -660,7 +698,7 @@ function sameDayRanges(posId, day) {
   return [...m.values()];
 }
 function emptyToday(posId, day) {
-  return S.crew.filter(c => !c.staff && c.id !== posId && onDay(c, day) && cell(c.id, day).kind === "none");
+  return S.crew.filter(c => !c.staff && tracked(c) && c.id !== posId && onDay(c, day) && cell(c.id, day).kind === "none");
 }
 function entryCalc() {
   const f = S.form, ok = !!(f.s && f.e);
@@ -850,7 +888,7 @@ function renderOt() {
     }
     return `<div class="grp"><div class="gh"><span><div class="nm">${esc(fmtDay(g.g, "long"))}</div><div class="mt">${esc(dayLabel(g.g) || "")}</div></span><span style="text-align:right"><div class="n">${g.ot} h</div><div class="mt">${g.client} client</div></span></div>${g.items.map(x => otItemHtml(x, crewById(x.posId).name)).join("")}</div>`;
   }).join("");
-  const withOt = new Set(o.items.map(c => c.posId)).size, rest = S.crew.filter(c => !c.staff).length - withOt;
+  const withOt = new Set(o.items.map(c => c.posId)).size, rest = S.crew.filter(c => !c.staff && tracked(c)).length - new Set(o.items.filter(c => { const p = crewById(c.posId); return !p.staff && tracked(p); }).map(c => c.posId)).size;
   return `<div class="top"><button class="back" data-act="cancel">${IC.back}<span>Back</span></button></div>
     <div class="head"><h1>Overtime</h1><div class="sub s">${esc(S.ev.short)} · whole show${last ? ", through " + esc(fmtDay(last)) : ""}</div></div>
     <div class="tot"><div><div class="n">${o.ot} h</div><div class="c">so far</div></div><div><div class="n">${o.client} h</div><div class="c">client pays</div></div><div><div class="n${o.unbilled ? " yl" : ""}">${o.unbilled} h</div><div class="c">not billed</div></div></div>
@@ -881,6 +919,8 @@ document.addEventListener("click", async e => {
   if (act === "day") { S.day = el.dataset.day; history.replaceState({ screen: "day", day: S.day }, ""); render(); return; }
   if (act === "staff") { S.showStaff = !S.showStaff; render(); return; }
   if (act === "off") { S.showOff = !S.showOff; render(); return; }
+  if (act === "ignored") { S.showIgnored = !S.showIgnored; render(); return; }
+  if (act === "choose") { setChoice(el.dataset.p, el.dataset.v); render(); toast(el.dataset.v === "track" ? "Tracking their hours on this show." : "Ignored on this show. Change it under the ignored fold."); return; }
   if (act === "edit") { openEntry(el.dataset.k); return; }
   if (act === "ot") { go("ot"); return; }
   if (act === "review") { S.skip = {}; S.pushErr = ""; go("review"); return; }
@@ -915,7 +955,7 @@ window.addEventListener("popstate", e => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !S.eventId || S.screen === "gate") return;
-  if (Object.keys(pending).length) syncUp(); else syncDown();
+  if (Object.keys(pending).length || Object.keys(pendingCh).length) syncUp(); else syncDown();
   if (S.screen === "day" && Date.now() - lastLoad > 5 * 60 * 1000) { lastLoad = Date.now(); loadShow(); }
 });
 window.addEventListener("online", () => { if (S.eventId) syncUp(); });

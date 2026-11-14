@@ -371,7 +371,8 @@ export default {
 
       // ═══ Time tracking drafts (t1): hours typed on the Show Hours page, held until Iq pushes them ═══
       // One KV entry per show ("tt_<eventId>"). GET returns { items }. POST { items: { "<positionId>|YYYY-MM-DD": entry } }
-      // merges per key, newest `t` wins, so phone and laptop agree. An entry is { s, e, c, n, t, rec?, del? };
+      // merges per key, newest `t` wins, so phone and laptop agree. Optional choices: { "<positionId>": { v: "track"|"ignore", t } },
+      // merged the same way. An entry is { s, e, c, n, t, rec?, del? };
       // del marks a draft that was cleared or pushed. Nothing here touches Airtable.
       if (url.pathname === '/timedrafts') {
         const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -381,6 +382,7 @@ export default {
         let cur;
         try { cur = JSON.parse((await env.DASH_NOTES.get(kvKey)) || '{}'); } catch (e) { cur = {}; }
         if (!cur || typeof cur.items !== 'object' || !cur.items) cur = { items: {} };
+        if (typeof cur.choices !== 'object' || !cur.choices) cur.choices = {};   // t1.2: track / ignore answers for named positions marked Empty
         if (request.method === 'GET') return json(cur);
         if (request.method === 'POST') {
           const body = await request.text();
@@ -389,6 +391,12 @@ export default {
           try { parsed = JSON.parse(body); } catch (e) { parsed = null; }
           if (!parsed || typeof parsed.items !== 'object' || !parsed.items || Array.isArray(parsed.items)) {
             return json({ error: 'expected JSON with an items object' }, 400);
+          }
+          if (parsed.choices && typeof parsed.choices === 'object' && !Array.isArray(parsed.choices)) {
+            for (const [k, v] of Object.entries(parsed.choices)) {
+              if (!/^rec[A-Za-z0-9]{14}$/.test(k) || !v || typeof v !== 'object' || typeof v.t !== 'number' || (v.v !== 'track' && v.v !== 'ignore')) continue;
+              if (!cur.choices[k] || v.t > (cur.choices[k].t || 0)) cur.choices[k] = { v: v.v, t: v.t };
+            }
           }
           const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
           for (const [k, v] of Object.entries(parsed.items)) {
