@@ -1,0 +1,8 @@
+# Response headers for static assets (Cloudflare Workers static assets read this file; it is not served itself).
+# The font never changes under this name, so the browser may keep it for a year without asking again.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The offline-copy script must always be re-checked so a fix reaches every device.
+/sw.js
+  Cache-Control: no-cache

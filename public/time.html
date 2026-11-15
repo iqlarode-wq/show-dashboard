@@ -9,14 +9,14 @@
 <meta name="apple-mobile-web-app-title" content="Show Hours">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap">
+<link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Show Hours</title>
-<!-- build: 2026-11-14 t1.3 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
+<!-- build: 2026-11-15 t1.4 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
 <style>
   /* One flat colour per screen: orange = the day, coral = one person's hours, black = review before pushing, red = overtime.
      Big light headline, small dark text, thin white hairlines, yellow pill for the one main action. */
+  /* t1.4: DM Sans is served from this worker (same file as the dashboard), no third-party font request. */
+  @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 100 1000; font-display: swap; src: url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2"); }
   :root { --ink: #1F0F05; --yellow: #EFBE01; --black: #0B0B0B; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html { -webkit-text-size-adjust: 100%; }
@@ -1073,6 +1073,10 @@ function boot() {
   syncDown();
 }
 boot();
+// Offline copy (t1.4): /sw.js keeps this page, the dashboard and the font on the device. It never caches data.
+if ("serviceWorker" in navigator && location.origin === WORKER) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}
 </script>
 </body>
 </html>

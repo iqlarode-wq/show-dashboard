@@ -4,39 +4,44 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0b0d0f">
+<meta name="theme-color" content="#0B0B0B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Show Ops">
 <link rel="manifest" href="/manifest.json">
+<link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-11-14 r15.1 (Hours in the top bar opens the Show Hours list and its Past shows archive; r15 Hours link on every show page) -->
+<!-- build: 2026-11-15 r16 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
      Everything else is a closed row with a one-line summary; opening it is the reader's choice,
      and the page remembers which rows that reader keeps open. */
   :root {
-    --bg: #0b0d0f;
-    --panel: #101316;
-    --panel2: #161a1e;
-    --line: #1f2429;
-    --line2: #2c3239;
-    --text: #e9edf1;
-    --dim: #8d97a3;
-    --faint: #5d6672;
-    --accent: #6aaeff;
+    /* r16: the Show Hours palette on its black ground. One job per colour:
+       yellow = the one main action, coral = needs you, lilac = on watch / waiting, orange = Hours, links and new items. */
+    --bg: #0B0B0B;
+    --panel: #131313;
+    --panel2: #1C1C1C;
+    --line: rgba(255,255,255,.2);
+    --line2: rgba(255,255,255,.42);
+    --text: #FFFFFF;
+    --dim: #CFCFCF;
+    --faint: #9C9C9C;
+    --accent: #F26419;
     --green: #3fcf7c;
-    --amber: #e3a83a;
-    --red: #ff6257;
-    --sel: #151c26;
-    --accent-t: rgba(106,174,255,.13);
-    --green-t: rgba(63,207,124,.13);
-    --amber-t: rgba(227,168,58,.13);
-    --red-t: rgba(255,98,87,.13);
-    --dim-t: rgba(141,151,163,.12);
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --amber: #B8A6F2;            /* "on watch". The name is historical: it is lilac now, so yellow can mean action only. */
+    --red: #E7524C;
+    --yellow: #EFBE01;
+    --ink: #1F0F05;
+    --sel: #1C1C1C;
+    --accent-t: rgba(242,100,25,.16);
+    --green-t: rgba(63,207,124,.14);
+    --amber-t: rgba(184,166,242,.16);
+    --red-t: rgba(231,82,76,.18);
+    --dim-t: rgba(255,255,255,.1);
+    --sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -63,7 +68,7 @@
   #pinGate h1 { font-size: 13px; font-weight: 700; letter-spacing: .18em; }
   #pinInput { background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; color: var(--text); font-size: 22px; letter-spacing: 10px; text-align: center; padding: 10px 8px; width: 200px; outline: none; }
   #pinInput:focus { border-color: var(--accent); }
-  #pinBtn { background: var(--accent); color: #04101f; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; padding: 12px 36px; cursor: pointer; min-height: 44px; }
+  #pinBtn { background: var(--yellow); color: var(--ink); border: none; border-radius: 8px; font-size: 14px; font-weight: 600; padding: 12px 36px; cursor: pointer; min-height: 44px; }
   #pinErr { color: var(--red); font-size: 13px; min-height: 18px; }
 
   /* ── Frame ── */
@@ -202,7 +207,7 @@
   /* ── Show page ── */
   .sh-k { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
   .tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: .06em; flex: none; white-space: nowrap; }
-  .tag.travel { color: #a9d0ff; background: var(--accent-t); }
+  .tag.travel { color: #FFB58E; background: var(--accent-t); }
   .tag.remote { color: var(--dim); background: var(--dim-t); }
   .tag.live   { color: var(--green); background: var(--green-t); }
   .tag.urgent { color: var(--amber); background: var(--amber-t); }
@@ -285,7 +290,7 @@
   .mail .sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
   .mail.open .sub { white-space: normal; color: var(--text); }
   .mail .dt { color: var(--faint); font-size: 12px; white-space: nowrap; flex: none; }
-  .mail .body { display: none; padding: 4px 0 12px; color: #c6cdd5; font-size: 13px; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto; }
+  .mail .body { display: none; padding: 4px 0 12px; color: var(--dim); font-size: 13px; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto; }
   .mail.open .body { display: block; }
   .mail .to { color: var(--dim); font-size: 11.5px; display: none; }
   .mail.open .to { display: block; }
@@ -332,7 +337,7 @@
   .mtg .body { display: none; padding: 2px 0 12px; }
   .mtg.open .body { display: block; }
   .mtg .rel { color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; margin-bottom: 5px; }
-  .mtg .sum { color: #c6cdd5; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .mtg .sum { color: var(--dim); font-size: 13px; white-space: pre-wrap; word-break: break-word; }
   .mtg .ai { margin: 9px 0 0; padding: 8px 10px; background: var(--panel2); border-radius: 6px; }
   .mtg .ai .h { font-size: 10.5px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 4px; }
   .mtg .ai ul { margin: 0; padding-left: 16px; }
@@ -365,19 +370,19 @@
   .bar[data-go] { cursor: pointer; }
   .bar .bl { position: relative; z-index: 1; padding: 0 6px; }
   .bar .core { position: absolute; top: 0; bottom: 0; }
-  .bar.travel { background: var(--accent-t); box-shadow: inset 0 0 0 1px rgba(106,174,255,.42); }
-  .bar.travel .core { background: rgba(106,174,255,.55); }
+  .bar.travel { background: var(--accent-t); box-shadow: inset 0 0 0 1px rgba(242,100,25,.5); }
+  .bar.travel .core { background: rgba(242,100,25,.6); }
   .bar.remote { box-shadow: inset 0 0 0 1px var(--line2); background: var(--dim-t); }
-  .bar.remote .core { background: rgba(141,151,163,.26); }
+  .bar.remote .core { background: rgba(255,255,255,.2); }
   .bar.you { background: var(--text); color: var(--bg); font-weight: 700; }
   .bar.you.tent { background: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--dim); font-weight: 600; }
-  .bar.away { background: repeating-linear-gradient(135deg, rgba(227,168,58,.3) 0 5px, rgba(227,168,58,.1) 5px 10px); color: var(--amber); box-shadow: inset 0 0 0 1px rgba(227,168,58,.55); font-weight: 700; }
+  .bar.away { background: repeating-linear-gradient(135deg, rgba(184,166,242,.32) 0 5px, rgba(184,166,242,.1) 5px 10px); color: var(--amber); box-shadow: inset 0 0 0 1px rgba(184,166,242,.6); font-weight: 700; }
   .tick { position: absolute; top: 8px; width: 8px; height: 8px; margin-left: -4px; background: var(--amber); transform: rotate(45deg); border-radius: 1px; z-index: 2; box-shadow: 0 0 0 2px var(--bg); }
   .now { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--red); z-index: 3; border-radius: 1px; }
   .tlkey { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--faint); font-size: 12px; margin-top: 12px; }
   .tlkey i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin-right: 6px; }
-  .tlkey .k-t { background: var(--accent-t); box-shadow: inset 0 0 0 1px rgba(106,174,255,.42); } .tlkey .k-r { background: var(--dim-t); box-shadow: inset 0 0 0 1px var(--line2); }
-  .tlkey .k-d { background: rgba(106,174,255,.55); }
+  .tlkey .k-t { background: var(--accent-t); box-shadow: inset 0 0 0 1px rgba(242,100,25,.5); } .tlkey .k-r { background: var(--dim-t); box-shadow: inset 0 0 0 1px var(--line2); }
+  .tlkey .k-d { background: rgba(242,100,25,.6); }
   .tlkey .k-s { width: 7px; height: 7px; background: var(--amber); transform: rotate(45deg); border-radius: 1px; margin-right: 8px; }
 
   /* Agenda */
@@ -441,6 +446,60 @@
     .tkb { width: 26px; height: 26px; }
     .tkmenu button { min-height: 38px; padding: 8px 12px; }
     .ag { grid-template-columns: 80px minmax(0,1fr); }
+  }
+
+  /* ════════ r16 theme: brought in line with Show Hours ════════
+     Layout, the Brief and every check are untouched. This block only restyles: the hosted DM Sans, a big light
+     headline, pill buttons (yellow for the one main action), hairlines instead of boxes. Colours come from :root. */
+  @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 100 1000; font-display: swap; src: url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2"); }
+  #topbar h1 { color: var(--text); }
+  #hoursBtn { gap: 8px; min-height: 34px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; }
+  #hoursBtn:hover { background: #FF7A33; }
+  #updated { order: 1; } #hoursBtn { order: 2; } #refreshBtn { order: 3; }
+  #hoursBtn::after, .btn.pri[data-go]::after, .links a.hrs::after { content: ""; width: 20px; height: 10px; flex: none; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .nav .cnt { background: var(--red); color: var(--ink); }
+  .bdate { font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 12px; color: var(--dim); }
+  .bhead { font-size: 64px; line-height: 1.03; font-weight: 400; letter-spacing: -.035em; margin: 8px 0 12px; }
+  .bsub { font-size: 16px; }
+  .bsub b { font-weight: 500; }
+  .hero h3 { font-size: 20px; font-weight: 500; letter-spacing: 0; }
+  .acc-l { font-size: 16px; font-weight: 500; }
+  .sh-h { font-size: 40px; line-height: 1.06; font-weight: 400; letter-spacing: -.025em; text-wrap: balance; }
+  .srow .nm, .nav { font-weight: 500; }
+  .btn { border-width: 1.5px; border-radius: 999px; min-height: 40px; padding: 0 16px; font-size: 13.5px; font-weight: 500; gap: 10px; }
+  .btn:hover { border-color: var(--text); }
+  .btn.pri { background: var(--yellow); color: var(--ink); border-color: var(--yellow); }
+  .btn.pri:hover { background: #FFD21F; border-color: #FFD21F; }
+  .btn.ghost { padding: 0 10px; }
+  #notesSave { background: var(--yellow); color: var(--ink); border-radius: 999px; font-weight: 500; }
+  #notesCancel, .restore-btn, .tkall, .tkmenu button, #errBar button { border-radius: 999px; }
+  #pinBtn { border-radius: 999px; font-weight: 500; }
+  #pinInput { border-radius: 14px; }
+  .tag { border-radius: 999px; padding: 3px 9px; }
+  .datebar { border: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; }
+  .datebar .d { border-right: none; padding-left: 0; }
+  .datebar .k { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 400; color: var(--dim); }
+  .datebar .v { font-size: 16px; font-weight: 500; }
+  .datebar .d.today { background: none; }
+  .links { gap: 8px; }
+  .links a, .links button { min-height: 38px; padding: 0 14px; border: 1.5px solid var(--line2); border-radius: 999px; font-weight: 500; }
+  .links a:hover, .links button:hover { color: var(--text); border-color: var(--text); }
+  .links a.hrs { background: var(--accent); border-color: var(--accent); color: var(--ink); gap: 10px; }
+  .links a.hrs:hover { background: #FF7A33; border-color: #FF7A33; color: var(--ink); }
+  .links .lk { border: 1.5px solid var(--line2); border-radius: 999px; padding-right: 4px; }
+  .links .lk a, .links .lk .ed { border: none; min-height: 35px; }
+  .links .lk .ed { padding: 0 8px; }
+  .idprev, .mtg .ai, .mtg .dflag, .rwarn, .cl, .cl-h, .srow, .nav, .avbform input, .fa textarea, #notesEdit textarea { border-radius: 12px; }
+  @media (max-width: 760px) {
+    .bhead { font-size: 48px; }
+    .sh-h { font-size: 32px; }
+    .hero h3 { font-size: 19px; }
+    .btn { min-height: 44px; }
+    .links a, .links button { min-height: 44px; }
+    .links .lk a, .links .lk .ed { min-height: 41px; }
+    #hoursBtn { min-height: 38px; }
   }
 </style>
 </head>
@@ -1240,7 +1299,7 @@ function renderDetail() {
     + (s.links["AV Binder"]
         ? `<span class="lk"><a href="${esc(s.links["AV Binder"])}" target="_blank" rel="noopener">AV Binder <span class="arr">↗</span></a><button class="ed" id="avbEdit" aria-label="Change AV Binder link" title="Change link">${ic("edit")}</button></span>`
         : `<button class="add" id="avbEdit">${ic("edit")} Add AV Binder link</button>`)
-    + `<a href="${WORKER}/time?show=${s.id}">Hours <span class="arr">→</span></a>`
+    + `<a class="hrs" href="${WORKER}/time?show=${s.id}">Hours</a>`
     + `<a href="https://airtable.com/${BASE}/${EVENTS_TBL}/${s.id}" target="_blank" rel="noopener">Airtable <span class="arr">↗</span></a>`
     + `<button id="icsBtn">${ic("cal")} Add to calendar</button>`;
   const avbForm = `<form id="avbForm" class="avbform" hidden autocomplete="off"><input id="avbUrl" type="text" inputmode="url" spellcheck="false" placeholder="Paste the AV Binder link (https://…)" value="${esc(s.links["AV Binder"] || "")}"><button class="btn" type="submit" id="avbSave">Save to Airtable</button><button class="btn ghost" type="button" id="avbCancel">Cancel</button><span class="msg" id="avbMsg"></span></form>`;
@@ -3057,6 +3116,11 @@ document.getElementById("backBtn").addEventListener("click", () => selectShow("r
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && lastLoad && Date.now() - lastLoad > 10 * 60 * 1000) loadAll();
 });
+
+// Offline copy (r16): /sw.js keeps this page, Show Hours and the font on the device. It never caches data.
+if ("serviceWorker" in navigator && location.origin === WORKER) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}
 
 (function boot() {
   if (!pin()) { showGate(); return; }

@@ -79,6 +79,22 @@ if command -v node >/dev/null 2>&1; then
     fi
 fi
 
+# Offline copy (sw.js) and the hosted font — both pages depend on them since r16 / t1.4.
+FONT_FILE="$REPO_DIR/fonts/dm-sans-latin-wght-normal.woff2"
+FBYTES=$(wc -c < "$FONT_FILE" 2>/dev/null)
+if [ -z "$FBYTES" ] || [ "$FBYTES" -lt 10000 ]; then
+    echo "❌ FAIL: the font file is missing or truncated ($FONT_FILE)."
+    ERRORS=$((ERRORS + 1))
+fi
+if [ ! -s "$REPO_DIR/sw.js" ] || ! grep -q "showops-shell-" "$REPO_DIR/sw.js"; then
+    echo "❌ FAIL: sw.js (the offline copy script) is missing or not the expected file."
+    ERRORS=$((ERRORS + 1))
+elif command -v node >/dev/null 2>&1 && ! node --check "$REPO_DIR/sw.js" 2>/tmp/sw-check-err; then
+    echo "❌ FAIL: JavaScript syntax error in sw.js:"
+    cat /tmp/sw-check-err
+    ERRORS=$((ERRORS + 1))
+fi
+
 if [ "$ERRORS" -gt 0 ]; then
     echo ""
     echo "🚫 BLOCKED: $ERRORS validation error(s). Fix the issues before deploying."
@@ -94,6 +110,10 @@ echo ""
 mkdir -p "$REPO_DIR/public"
 cp "$FILE" "$REPO_DIR/public/index.html"
 cp "$TIME_FILE" "$REPO_DIR/public/time.html"
+cp "$REPO_DIR/sw.js" "$REPO_DIR/public/sw.js"
+mkdir -p "$REPO_DIR/public/fonts"
+cp "$FONT_FILE" "$REPO_DIR/public/fonts/"
+[ -f "$REPO_DIR/_headers" ] && cp "$REPO_DIR/_headers" "$REPO_DIR/public/_headers"
 
 echo "☁️  Deploying to Cloudflare..."
 npx wrangler deploy
@@ -114,7 +134,7 @@ echo ""
 git config user.email "iqlarode@gmail.com" 2>/dev/null
 git config user.name "Iq" 2>/dev/null
 
-git add index.html public/index.html time.html public/time.html worker.js push-dashboard.sh wrangler.toml SETUP.md 2>/dev/null
+git add index.html public/index.html time.html public/time.html sw.js public/sw.js _headers public/_headers fonts public/fonts public/manifest.json worker.js push-dashboard.sh wrangler.toml SETUP.md 2>/dev/null
 if ! git diff --cached --quiet 2>/dev/null; then
     git commit -m "Update dashboard $(date '+%Y-%m-%d %H:%M')"
 fi

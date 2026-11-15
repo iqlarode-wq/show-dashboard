@@ -62,7 +62,14 @@ Radar is the home view (first row of the list; `selectedId === "radar"`). It is 
 
 Each show has a "My tasks" panel (lazy-loaded). Tapping a circle sets Task Status to one of `Not Started | In Process | Done | Not Needed`; "Mark all done" on a group takes two taps. These are Iq's own taps and PATCH the Tasks table through the worker, same path as PM Notes. Claude never calls these writes.
 
-## Show Hours (t1.2 live 2026-11-14; t1.3 with the Past shows archive built, waiting for a push)
+## Look, font and offline copy (r16 / t1.4, 2026-11-15 — built, waiting for a push)
+
+- The dashboard is restyled to match Show Hours: black ground, DM Sans, pill buttons. Colour roles: yellow = main action, coral = needs you, lilac = on watch (`--amber` holds it), orange = Hours / links / new. The theme is the `:root` block plus the "r16 theme" block at the end of the stylesheet.
+- `fonts/dm-sans-latin-wght-normal.woff2` is served by the worker for both pages. `_headers` sets its cache lifetime.
+- `sw.js` is the offline copy (service worker): page shells, font and icons only, never data. Off-switch and checks are in the docs `RUNBOOK.md`.
+- The push script validates and copies `sw.js`, `fonts/` and `_headers` into `public/`.
+
+## Show Hours (t1.3 live 2026-11-14)
 
 `time.html` is a second page on the same worker, same PIN. Reads Events, EventPositions and Time Tracking (`tbl3IbfS8Elvlkddx`); writes Time Tracking only when Iq taps Push (create and update, never delete). Drafts live in `localStorage tt_d_<eventId>` and are mirrored to the worker route `/timedrafts` (KV `DASH_NOTES`, key `tt_<eventId>`). Hours rule: past 10 hours, round up to the next whole hour. Times typed are stored as that clock time in Central. The dashboard links to it from every show page (r15). Tests: `docs/show-time-tracking/test-harness/time_test.mjs` and `docs/show-ops-dashboard/test-harness/timedrafts_worker_test.mjs`. The push script validates and ships `time.html` with `index.html`.
 
