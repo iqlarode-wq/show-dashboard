@@ -1,9 +1,9 @@
 // Show Ops — offline copy (service worker). Added 2026-11-15 with dashboard r16 / Show Hours t1.4.
 //
-// What it keeps on the device: the two page shells ("/" = dashboard, "/time" = Show Hours), the DM Sans font,
-// the icons and the manifest. That is what lets both pages open with no signal.
+// What it keeps on the device: the three page shells ("/" = dashboard, "/time" = Show Hours, "/pull" = Pull Status,
+// added 2026-12-03), the DM Sans font, the icons and the manifest. That is what lets the pages open with no signal.
 // What it never touches: data. Airtable reads and writes (/v0/...), /timedrafts, /notes, /flags, /radar,
-// /upload, /tmp and /infodoc always go straight to the network. The pages keep their own last copy of data
+// /upload, /tmp, /infodoc and /rw/... always go straight to the network. The pages keep their own last copy of data
 // in localStorage and say so when they cannot refresh.
 //
 // Pages are network-first: with a connection you always get the newest deploy, and the copy on the device is
@@ -13,10 +13,10 @@
 // To switch it off: deploy a sw.js whose install handler calls self.skipWaiting() and whose activate handler
 // deletes every "showops-shell-" cache and calls self.registration.unregister(). See the runbook.
 
-const VERSION = "2026-11-15-1";
+const VERSION = "2026-12-03-1";
 const CACHE = "showops-shell-" + VERSION;
 const FONT = "/fonts/dm-sans-latin-wght-normal.woff2";
-const SHELL = ["/", "/time", FONT, "/manifest.json", "/icon-192.png", "/apple-touch-icon.png"];
+const SHELL = ["/", "/time", "/pull", FONT, "/manifest.json", "/icon-192.png", "/apple-touch-icon.png"];
 const PAGE_WAIT_MS = 3500;
 
 self.addEventListener("install", event => {
@@ -38,6 +38,7 @@ self.addEventListener("activate", event => {
 function shellKey(url) {
   if (url.pathname === "/" || url.pathname === "/index.html") return "/";
   if (url.pathname === "/time" || url.pathname === "/time.html") return "/time";
+  if (url.pathname === "/pull" || url.pathname === "/pull.html") return "/pull";
   return null;
 }
 function isStatic(url) {
@@ -55,7 +56,7 @@ self.addEventListener("fetch", event => {
   // everything else: not handled here, the browser goes to the network as usual
 });
 
-// The page itself is the same file whatever the query string (the page reads ?show= on its own), so one saved copy per page.
+// The page itself is the same file whatever the query string (the page reads ?show=, ?order= or ?c= on its own), so one saved copy per page.
 async function pageNetworkFirst(key) {
   const cache = await caches.open(CACHE);
   const fromNet = fetch(key, { cache: "no-store" }).then(res => {

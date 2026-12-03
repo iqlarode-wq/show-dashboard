@@ -10,6 +10,7 @@
 //          RW_USER, RW_PASSWORD (r17, the RentalWorks sign-in the read-only /rw/status route uses; without them only that route answers 503)
 // r18: /rw/deal (the other orders on the same RentalWorks deal), /rw/crew (make and switch off crew links; kept in KV DASH_NOTES key rw_crew),
 //      and crew links themselves: /rw/status, /rw/deal and /rw/crew/me with ?crew=<code> answer WITHOUT the PIN, for that code's orders only.
+// r19: /rw/status also carries header.showShip, the show's ship date as Airtable has it (Events "Booth Ship Date", matched by quote number).
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -353,6 +354,22 @@ async function rwNames(env) {
   } catch (e) { return { types: {}, cats: {} }; }
 }
 
+// r19: the show's ship date as Airtable has it. RentalWorks' own Ship Date on an order is often out of step with the
+// real truck day (Iq, 2026-12-03), so the page shows this one and uses RentalWorks' only to remind him to fix it.
+// Events are matched by quote number = order number, so only a show's main order gets a date. One read-only Airtable
+// call per fresh answer; it never fails or holds up the order: blank when there is no match, an error, or no reply in 4 s.
+const RW_SHIP_WAIT_MS = 4000;
+async function rwShowShip(env, orderNo) {
+  let timer;
+  try {
+    const q = '/' + EVENTS_TABLE + '?' + qs({ filterByFormula: "{QuoteNumber(string)}='" + orderNo + "'", maxRecords: 1, 'fields[]': ['Booth Ship Date'] });
+    const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('slow')), RW_SHIP_WAIT_MS); });
+    const j = await Promise.race([at(env, q), slow]);
+    const v = String((j && j.records && j.records[0] && j.records[0].fields && j.records[0].fields['Booth Ship Date']) || '');
+    return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '';
+  } catch (e) { return ''; } finally { clearTimeout(timer); }
+}
+
 // Order number → the row RentalWorks returns for it (exact match only).
 async function rwFindOrder(env, orderNo) {
   const v = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
@@ -369,13 +386,14 @@ async function rwOrderStatus(env, orderNo) {
   const orderId = String(hit[vi.OrderId] || '');
   if (!/^[A-Za-z0-9]{4,24}$/.test(orderId)) throw rwFail('RentalWorks returned an order id in a shape this worker does not know.', 502);
 
-  const [head, grid, names] = await Promise.all([
+  const [head, grid, names, showShip] = await Promise.all([
     rwApi(env, '/api/v1/orderstatus/headerdetail/' + orderId),
     rwApi(env, '/api/v1/orderstatussummary/browse', rwBrowse('OrderStatusSummaryGrid', {
       orderby: 'OrderBy asc', miscfields: { OrderId: { datafield: 'OrderId', value: orderId } },
       uniqueids: { OrderId: orderId }, filterfields: { Status: 'ALL' }
     })),
-    rwNames(env)
+    rwNames(env),
+    rwShowShip(env, orderNo)
   ]);
 
   const gi = rwIndex(grid);
@@ -394,7 +412,7 @@ async function rwOrderStatus(env, orderNo) {
     header: {
       description: hs('Description'), status: hs('Status'), deal: hs('Deal'), warehouse: hs('Warehouse'),
       pickDate: hs('PickDate'), pickTime: hs('PickTime'), startDate: hs('EstimatedStartDate'), startTime: hs('EstimatedStartTime'),
-      stopDate: hs('EstimatedStopDate'), stopTime: hs('EstimatedStopTime'), shipDate: hs('ShipDate')
+      stopDate: hs('EstimatedStopDate'), stopTime: hs('EstimatedStopTime'), shipDate: hs('ShipDate'), showShip
     },
     cols: RW_ROW_COLS, rows, serverVersion: String(grid.ServerVersion || '')
   };

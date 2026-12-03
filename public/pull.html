@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2.3 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house) -->
+<!-- build: 2026-12-03 p2.4 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -170,12 +170,19 @@ function ago(iso) {
   return h < 24 ? h + " h " + (m % 60) + " min ago" : Math.floor(h / 24) + " d ago";
 }
 function shortDate(s, t) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? (+m[2]) + "/" + (+m[3]) + (t ? " " + t : "") : ""; }
-// RentalWorks' own Ship Date for the order and how far off it is on this device's calendar. Stated as RentalWorks has it, nothing read into it.
-function shipTxt(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
+// The show's ship date as Airtable has it (the worker looks it up by quote number; only a show's main order has one).
+function shipTxt(h) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec((h && h.showShip) || "");
   if (!m) return "";
   const now = new Date(), d = Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000), sd = (+m[2]) + "/" + (+m[3]);
-  return "RW ship date " + sd + " \u00B7 " + (d === 0 ? "today" : d === 1 ? "tomorrow" : d > 1 ? "in " + d + " days" : d === -1 ? "yesterday" : -d + " days ago");
+  return d === 0 ? "Ships today \u00B7 " + sd : d === 1 ? "Ships tomorrow \u00B7 " + sd : d > 1 ? "Ships " + sd + " \u00B7 in " + d + " days" : "Ship date " + sd + " \u00B7 " + (d === -1 ? "yesterday" : -d + " days ago");
+}
+// For the PM only, never on a crew link: RentalWorks' own ship date on this order is out of step with Airtable's.
+function shipFix(h) {
+  if (S.crew || !h || !h.showShip) return "";
+  const rw = /^(\d{4})-(\d{2})-(\d{2})/.exec(h.shipDate || ""), sh = /^(\d{4})-(\d{2})-(\d{2})/.exec(h.showShip);
+  if (!rw || !sh || rw[0] === sh[0]) return "";
+  return `RentalWorks has this order's ship date as ${+rw[2]}/${+rw[3]}. Airtable says ${+sh[2]}/${+sh[3]}. Update RentalWorks.`;
 }
 const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"));
 
@@ -187,48 +194,66 @@ const S = { screen: "boot", order: "", data: null, model: null, view: "items", s
 const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
 
 // ════════ model: turn RentalWorks' rows into lines, items and a status for each ════════
-// A line is "there" when staged + out covers what was ordered (so it stays right after the truck leaves).
-// Kit header lines (item class K) are containers: RentalWorks never stages the header itself, only what is under it.
+// A line is "there" when staged + out + returned covers what was ordered (so it stays right after the truck leaves and after it comes back).
+// Kit headers are containers: RentalWorks never puts a staged quantity on the header itself, only on what is under it.
+// A class K line is a kit header when lines sit under it, or when the very next line is the same kit with the contents under that one
+// (RentalWorks splits a kit into an owned line and a sub-rented line and lists the contents once). A class K line with nothing under it
+// and no such twin is an ordinary item filed as a kit, and counts like any other line (Iq's rule, 2026-12-03).
+// An order RentalWorks marks COMPLETE or CLOSED shows no quantities at all, so nothing on it is called short.
 function buildModel(data) {
   const ci = {}; (data.cols || []).forEach((c, i) => { ci[c] = i; });
   const g = (r, k, d) => (k in ci && r[ci[k]] != null) ? r[ci[k]] : d;
+  const closed = /^(complete|closed)/i.test(String((data.header && data.header.status) || "").trim());
   const lines = (data.rows || []).map((r, i) => ({
-    i: i + 1, ic: String(g(r, "icode", "")), d: String(g(r, "description", "")), o: +g(r, "ordered", 0) || 0, s: +g(r, "staged", 0) || 0, out: +g(r, "out", 0) || 0,
-    p: Math.max(0, +g(r, "notYetStaged", 0) || 0), cls: String(g(r, "itemClass", "")), rt: String(g(r, "recType", "")), l: +g(r, "level", 0) || 0,
+    i: i + 1, ic: String(g(r, "icode", "")), d: String(g(r, "description", "")), o: +g(r, "ordered", 0) || 0, s: +g(r, "staged", 0) || 0, out: +g(r, "out", 0) || 0, in: +g(r, "in", 0) || 0,
+    p: closed ? 0 : Math.max(0, +g(r, "notYetStaged", 0) || 0), cls: String(g(r, "itemClass", "")), rt: String(g(r, "recType", "")), l: +g(r, "level", 0) || 0,
     v: String(g(r, "vendor", "")), sub: +g(r, "subQty", 0) || 0, ih: +g(r, "inHouse", 0) || 0, type: String(g(r, "type", "")), category: String(g(r, "category", ""))
   }));
-  lines.forEach((x, k) => {
-    x.done = x.s + x.out; x.key = x.ic + "|" + x.d;
+  lines.forEach((x, k) => {                                      // 1. where each line sits
+    x.done = x.s + x.out + x.in; x.key = x.ic + "|" + x.d;
     const kids = [];
     for (let j = k + 1; j < lines.length && lines[j].l > x.l; j++) kids.push(lines[j]);
     const path = []; let lv = x.l; x.up = null; x.top = x;
     for (let j = k - 1; j >= 0 && lv > 0; j--) if (lines[j].l < lv) { path.unshift(lines[j].d); lv = lines[j].l; if (!x.up) x.up = lines[j]; x.top = lines[j]; }
-    x.par = path.join(" › ");
-    x.kidLines = kids; x.kids = kids.length; x.kidsShort = kids.filter(c => c.p > 0 && c.cls !== "K").length;
-    if (x.p <= 0) x.cat = x.done > x.o ? "over" : "ok";
-    else if (x.cls === "K") x.cat = !kids.length ? "kitq" : (x.kidsShort ? "kitshort" : "kitok");
+    x.par = path.join(" \u203A ");
+    x.kidLines = kids; x.kids = kids.length;
+  });
+  lines.forEach((x, k) => {                                      // 2. which class K lines are kit headers
+    x.hdr = false; x.twin = null;
+    if (x.cls !== "K") return;
+    if (x.kids) { x.hdr = true; return; }
+    const n = lines[k + 1];
+    if (n && n.cls === "K" && n.ic === x.ic && n.l === x.l && n.kids) { x.hdr = true; x.twin = n; }
+  });
+  lines.forEach(x => {                                           // 3. a status for each line
+    const under = x.twin ? x.twin.kidLines : x.kidLines;
+    x.under = under.length; x.kidsShort = under.filter(c => c.p > 0 && !c.hdr).length;
+    if (closed) x.cat = "closed";
+    else if (x.hdr) x.cat = x.kidsShort ? "kitshort" : "kitok";
+    else if (x.p <= 0) x.cat = x.done > x.o ? "over" : "ok";
     else if (x.v || x.sub > 0) x.cat = "vendor";
     else if (x.cls === "M") x.cat = "misc";
     else x.cat = "short";
   });
   const map = new Map();
   for (const x of lines) {
-    if (!map.has(x.key)) map.set(x.key, { key: x.key, ic: x.ic, d: x.d, ih: x.ih, type: x.type, lines: [], o: 0, done: 0, out: 0, key1: norm(x.ic + " " + x.d), key2: "" });
+    if (!map.has(x.key)) map.set(x.key, { key: x.key, ic: x.ic, d: x.d, ih: x.ih, type: x.type, lines: [], o: 0, done: 0, out: 0, in: 0, key1: norm(x.ic + " " + x.d), key2: "" });
     const it = map.get(x.key);
-    it.lines.push(x); it.o += x.o; it.done += x.done; it.out += x.out; it.key2 += " " + norm(x.par + " " + x.v + " " + x.type + " " + x.category);
+    it.lines.push(x); it.o += x.o; it.done += x.done; it.out += x.out; it.in += x.in; it.key2 += " " + norm(x.par + " " + x.v + " " + x.type + " " + x.category);
   }
   const items = [...map.values()];
-  const isKit = c => c === "kitok" || c === "kitshort" || c === "kitq";
+  const isKit = c => c === "kitok" || c === "kitshort";
   for (const it of items) {
     const pend = it.lines.filter(x => x.p > 0);
+    if (closed) { it.short = 0; it.st = "closed"; continue; }
     it.short = pend.filter(x => !isKit(x.cat)).reduce((a, x) => a + x.p, 0);
     if (!pend.length) it.st = it.lines.some(x => x.cat === "over") ? "over" : "ok";
-    else if (pend.every(x => isKit(x.cat))) { it.st = "kit"; it.kitNote = pend.some(x => x.cat === "kitshort") ? "shortfall inside" : (pend.some(x => x.cat === "kitq") ? "contents not listed" : "contents staged"); }
+    else if (pend.every(x => isKit(x.cat))) { it.st = "kit"; it.kitNote = pend.some(x => x.cat === "kitshort") ? "shortfall inside" : "contents staged"; }
     else if (pend.every(x => x.cat === "vendor" || isKit(x.cat))) it.st = "vend";
     else if (pend.every(x => x.cat === "misc" || isKit(x.cat))) it.st = "misc";
     else it.st = it.lines.filter(x => !isKit(x.cat)).some(x => x.done > 0) ? "part" : "bad";
   }
-  const phys = lines.filter(x => x.cls !== "K");                 // totals leave the kit headers out: they are never staged themselves
+  const phys = lines.filter(x => !x.hdr);                        // totals leave the kit headers out: they are never staged themselves
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
   const short = lines.filter(x => x.cat === "short");
   // Can the warehouse fill what is short? RentalWorks' In House figure belongs to the item (it is the same on every line of an I-code)
@@ -257,8 +282,8 @@ function buildModel(data) {
   }
   const depts = [...dmap.values()].sort((a, b) => (b.shortPcs - a.shortPcs) || a.name.localeCompare(b.name));
   return {
-    lines, items, depts, hasDepts: lines.some(x => x.type),
-    tot: { o: sum(phys, x => x.o), done: sum(phys, x => Math.min(x.done, x.o)), out: sum(lines, x => x.out), p: sum(phys, x => x.p) },
+    lines, items, depts, closed, hasDepts: lines.some(x => x.type),
+    tot: { o: sum(phys, x => x.o), done: closed ? 0 : sum(phys, x => Math.min(x.done, x.o)), out: sum(lines, x => x.out), in: sum(lines, x => x.in), p: sum(phys, x => x.p) },
     short, avail, house, places: [...places.values()].sort((a, b) => b.lines.length - a.lines.length || a.top.i - b.top.i), loose,
     vendor: lines.filter(x => x.cat === "vendor"), misc: lines.filter(x => x.cat === "misc"),
     kits: lines.filter(x => isKit(x.cat)), over: lines.filter(x => x.cat === "over")
@@ -266,17 +291,18 @@ function buildModel(data) {
 }
 function pcs(a) { return a.reduce((t, x) => t + x.p, 0); }
 function verdictOf(M, data) {
-  return { short: M.short.length, pcs: pcs(M.short), wait: M.vendor.length + M.misc.length, check: M.kits.filter(x => x.cat === "kitq").length, out: M.tot.o > 0 && M.tot.out >= M.tot.o,
-    pct: M.tot.o ? Math.floor(M.tot.done / M.tot.o * 100) : 0, at: data.fetchedAt, desc: (data.header && data.header.description) || "" };
+  const T = M.tot;
+  return { short: M.short.length, pcs: pcs(M.short), wait: M.vendor.length + M.misc.length, closed: !!M.closed, gone: T.o > 0 && T.out + T.in >= T.o, back: T.o > 0 && T.in >= T.o,
+    pct: T.o ? Math.floor(T.done / T.o * 100) : 0, at: data.fetchedAt, desc: (data.header && data.header.description) || "" };
 }
 // The one-word answer to "will it ship complete?". Short gear first; then sub-vendor or custom lines still waiting;
-// then kit headers RentalWorks lists nothing under (it cannot be told from here whether those are complete).
-function verdictWord(v) { return v.short ? v.short + " short" : v.wait ? v.wait + " waiting" : v.check ? "Check " + v.check : v.out ? "Out" : "Ready"; }
+// then where the gear is once nothing is waiting: all back in, all out the door, or staged and ready.
+function verdictWord(v) { return v.closed ? "Complete" : v.short ? v.short + " short" : v.wait ? v.wait + " waiting" : v.back ? "Returned" : (v.gone || v.out) ? "Out" : "Ready"; }
 function when(iso) { const d = new Date(iso), n = new Date(); return isNaN(d) ? "" : (d.toDateString() === n.toDateString() ? "" : (d.getMonth() + 1) + "/" + d.getDate() + " ") + clock(iso); }
 // What moved between two reads of the same order, item by item (kit headers left out).
 function diffData(prev, next) {
   if (!prev || !next || !Array.isArray(prev.rows) || prev.fetchedAt === next.fetchedAt) return null;
-  const agg = d => { const m = new Map(); for (const x of buildModel(d).lines) { if (x.cls === "K") continue; if (!m.has(x.key)) m.set(x.key, { d: x.d, ic: x.ic, o: 0, done: 0 }); const a = m.get(x.key); a.o += x.o; a.done += x.done; } return m; };
+  const agg = d => { const m = new Map(); for (const x of buildModel(d).lines) { if (x.hdr) continue; if (!m.has(x.key)) m.set(x.key, { d: x.d, ic: x.ic, o: 0, done: 0 }); const a = m.get(x.key); a.o += x.o; a.done += x.done; } return m; };
   const a = agg(prev), b = agg(next), items = [];
   for (const [k, n] of b) { const p = a.get(k); if (!p) items.push({ key: k, d: n.d, ic: n.ic, what: "new", o: n.o, done: n.done }); else if (p.o !== n.o || p.done !== n.done) items.push({ key: k, d: n.d, ic: n.ic, what: "moved", o0: p.o, o: n.o, done0: p.done, done: n.done }); }
   for (const [k, p] of a) if (!b.has(k)) items.push({ key: k, d: p.d, ic: p.ic, what: "gone", o0: p.o, done0: p.done });
@@ -308,7 +334,7 @@ async function fetchStatus(order, fresh) {
   return j;
 }
 function authFail() {
-  if (S.crew) { store.del("pull_crew"); S.screen = "ended"; }
+  if (S.crew) { store.del("pull_crew"); store.del("pull_crew_info"); S.screen = "ended"; }
   else { store.del("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; }
 }
 function keepVerdict(order, M, data) { const v = store.get("pull_verdicts", {}); v[order] = verdictOf(M, data); const ks = Object.keys(v); if (ks.length > 24) delete v[ks[0]]; store.set("pull_verdicts", v); }
@@ -455,10 +481,13 @@ function placesTxt(M) {
   return bits.join(", ");
 }
 function houseTxt(M) { const n = M.house.none.length, l = M.house.some.length; return n || l ? [n ? n + " not in house" : "", l ? l + " low" : ""].filter(Boolean).join(", ") : "all in house"; }
-function missTxt(M) { return M.short.length ? `Not staged: ${pcs(M.short)} pcs \u00B7 ${houseTxt(M)}` : "Nothing waiting to be pulled"; }
+function missTxt(M) { return M.closed ? "Complete in RentalWorks: nothing to pull" : M.short.length ? `Not staged: ${pcs(M.short)} pcs \u00B7 ${houseTxt(M)}` : "Nothing waiting to be pulled"; }
 
+// Where gear that is all there actually is: back in, out the door, or staged.
+const whereWord = x => x.o && x.in >= x.o ? "Returned" : x.o && x.out + x.in >= x.o ? "Out" : "Staged";
 function pillFor(it) {
-  if (it.st === "ok") return `<span class="pill k">${IC.check}${it.done} · ${it.o && it.out >= it.o ? "Out" : "Staged"}</span>`;
+  if (it.st === "closed") return `<span class="pill w">${it.o}</span>`;
+  if (it.st === "ok") return `<span class="pill k">${IC.check}${it.done} \u00B7 ${whereWord(it)}</span>`;
   if (it.st === "over") return `<span class="pill k">${it.done} of ${it.o} · Over</span>`;
   if (it.st === "kit") return `<span class="pill w">Kit${it.kitNote === "shortfall inside" ? " · short inside" : ""}</span>`;
   if (it.st === "vend") return `<span class="pill w">${it.short} · Sub-vendor</span>`;
@@ -466,12 +495,13 @@ function pillFor(it) {
   return `<span class="pill y">${it.short} short</span>`;
 }
 function linePill(x) {
-  if (x.cat === "ok") return `<span class="pill k">${IC.check}${x.o && x.out >= x.o ? "Out" : "Staged"}</span>`;
+  if (x.cat === "closed") return `<span class="pill w">${x.o}</span>`;
+  if (x.cat === "ok") return `<span class="pill k">${IC.check}${whereWord(x)}</span>`;
   if (x.cat === "over") return `<span class="pill k">Over</span>`;
   if (x.cat === "short") return `<span class="pill y">${x.p} short</span>`;
   if (x.cat === "vendor") return `<span class="pill w">${x.p} · Sub-vendor</span>`;
   if (x.cat === "misc") return `<span class="pill w">${x.p} · Custom</span>`;
-  return `<span class="pill w">${x.cat === "kitshort" ? x.kidsShort + " of " + x.kids + " short" : x.cat === "kitq" ? "Nothing listed" : "Contents staged"}</span>`;
+  return `<span class="pill w">${x.cat === "kitshort" ? x.kidsShort + " of " + x.under + " short" : "Contents staged"}</span>`;
 }
 function itemRow(it, toks) {
   const n = it.lines.length, kits = [...new Set(it.lines.map(x => x.par).filter(Boolean))];
@@ -480,10 +510,10 @@ function itemRow(it, toks) {
 }
 // One line of the order. indent: levels to step in (pull sheet and kit contents).
 function lineRow(x, right, indent, toks) {
-  const kit = x.cls === "K";
+  const kit = x.hdr;
   return `<button class="row${kit ? " kit" : ""}" data-act="item" data-k="${esc(x.key)}"${indent ? ` style="padding-left:${20 + 16 * Math.min(indent, 4)}px"` : ""}><span class="who"><span class="nm">${hl(x.d, toks || [])}</span><span class="mt">${hl(x.ic, toks || [])} · line ${x.i}${kit ? "" : " · in house " + x.ih}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt">${right}</span></button>`;
 }
-const lineRight = x => `${x.cls === "K" ? "" : `<span class="v">${x.done}/${x.o}</span>`}${linePill(x)}`;
+const lineRight = x => `${x.hdr || x.cat === "closed" ? "" : `<span class="v">${x.done}/${x.o}</span>`}${linePill(x)}`;
 const needs = c => c === "short" || c === "vendor" || c === "misc";
 
 function renderGate() {
@@ -500,7 +530,7 @@ function verdictPill(o) {
   const v = store.get("pull_verdicts", {})[o];
   if (!v) return IC.arrow;
   const w = verdictWord(v);
-  return v.short ? `<span class="pill y">${w}</span>` : (v.wait || v.check) ? `<span class="pill w">${w}</span>` : `<span class="pill k">${IC.check}${w}</span>`;
+  return v.closed ? `<span class="pill w">${w}</span>` : v.short ? `<span class="pill y">${w}</span>` : v.wait ? `<span class="pill w">${w}</span>` : `<span class="pill k">${IC.check}${w}</span>`;
 }
 function renderPick() {
   const done = isDone;
@@ -560,6 +590,7 @@ function sheetHtml(toks) {
   if (!keep.size) return "";
   return L.filter(x => keep.has(x)).map(x => lineRow(x, lineRight(x), x.l, toks)).join("");
 }
+const deptPill = dp => S.model.closed ? `<span class="pill w">${dp.o.toLocaleString()}</span>` : dp.shortLines ? `<span class="pill y">${dp.shortPcs} short</span>` : `<span class="pill k">${IC.check}Staged</span>`;
 function deptHtml(toks) {
   let out = "";
   for (const dp of S.model.depts) {
@@ -568,20 +599,21 @@ function deptHtml(toks) {
     if (!its.length) continue;
     const open = toks.length ? true : !!S.deptOpen[dp.name];
     its.sort((a, b) => (b.short > 0) - (a.short > 0) || a.d.localeCompare(b.d));
-    out += `<button class="row dep" data-act="dept" data-d="${esc(dp.name)}" aria-expanded="${open}"><span class="who"><span class="nm">${hl(dp.name, toks)}</span><span class="mt">${plural(dp.lines, "line")} · ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged</span></span>${dp.shortLines ? `<span class="pill y">${dp.shortPcs} short</span>` : `<span class="pill k">${IC.check}Staged</span>`}${IC.down}</button>`;
-    if (open) out += its.map(di => `<button class="row" data-act="item" data-k="${esc(di.key)}" style="padding-left:36px"><span class="who"><span class="nm">${hl(di.d, toks)}</span><span class="mt">${hl(di.ic, toks)}${di.category ? " · " + hl(di.category, toks) : ""}${di.n > 1 ? " · " + di.n + " lines" : ""} · in house ${di.ih}</span></span>${di.short > 0 ? `<span class="pill y">${di.short} short</span>` : `<span class="pill k">${IC.check}${di.done}</span>`}</button>`).join("");
+    out += `<button class="row dep" data-act="dept" data-d="${esc(dp.name)}" aria-expanded="${open}"><span class="who"><span class="nm">${hl(dp.name, toks)}</span><span class="mt">${plural(dp.lines, "line")}${S.model.closed ? "" : ` \u00B7 ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged`}</span></span>${deptPill(dp)}${IC.down}</button>`;
+    if (open) out += its.map(di => `<button class="row" data-act="item" data-k="${esc(di.key)}" style="padding-left:36px"><span class="who"><span class="nm">${hl(di.d, toks)}</span><span class="mt">${hl(di.ic, toks)}${di.category ? " · " + hl(di.category, toks) : ""}${di.n > 1 ? " · " + di.n + " lines" : ""} · in house ${di.ih}</span></span>${S.model.closed ? `<span class="pill w">${di.o}</span>` : di.short > 0 ? `<span class="pill y">${di.short} short</span>` : `<span class="pill k">${IC.check}${di.done}</span>`}</button>`).join("");
   }
   return out;
 }
 function listHtml() {
   const toks = norm(S.q).split(" ").filter(Boolean);
   const html = S.view === "sheet" ? sheetHtml(toks) : S.view === "dept" ? deptHtml(toks) : itemsHtml(toks);
-  return html || `<div class="none">${toks.length ? "Nothing on this order matches that. Try fewer or different words." : S.shortOnly ? "Nothing is waiting. Every real line is staged or out." : "Nothing here."}</div>`;
+  return html || `<div class="none">${toks.length ? "Nothing on this order matches that. Try fewer or different words." : S.shortOnly ? (S.model.closed ? "RentalWorks marks this order complete. There is nothing to pull." : "Nothing is waiting. Every real line is staged or out.") : "Nothing here."}</div>`;
 }
 function renderOrder() {
   return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button><span class="stat" id="stat"></span></div>
     <div class="headrow"><div class="head"><h1 id="verdict"></h1><div class="sub s" id="vsub"></div></div>
       <button class="rnd" id="refBtn" data-act="refresh" aria-label="Read again from RentalWorks">${IC.refresh}</button></div>
+    <div id="rem"></div>
     <div id="chg"></div>
     <div class="srch"><input id="q" type="search" placeholder="Search gear: true1 25, qsc yoke, audio" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}"></div>
     <div class="tabs txt" role="group" aria-label="View" id="vtabs"></div>
@@ -598,12 +630,14 @@ function paintOrder() {
   $("vsub").textContent = `${S.order} · ${h.description || ""}`;
   $("chg").innerHTML = S.diff ? `<button class="linkrow" data-act="changes" style="border-top:1px solid var(--line)"><span>Moved ${esc(when(S.diff.from))} to ${esc(when(S.diff.to))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button><div style="height:14px"></div>` : "";
   $("vtabs").innerHTML = viewTabs();
-  $("sotxt").textContent = `Only what is not staged (${plural(M.short.length + wait, "line")})`;
+  $("sotxt").textContent = M.closed ? "Only what is not staged (nothing to track)" : `Only what is not staged (${plural(M.short.length + wait, "line")})`;
   $("miss").textContent = missTxt(M);
   $("err").innerHTML = S.err ? `<div class="info">${esc(S.err)} Showing the last copy.</div>` : "";
   $("list").innerHTML = listHtml();
-  $("bart1").textContent = `${T.done.toLocaleString()} of ${T.o.toLocaleString()} staged · ${T.o ? Math.floor(T.done / T.o * 100) : 0}%`;
-  $("bart2").textContent = shipTxt(h.shipDate) || "kit headers not counted";
+  $("bart1").textContent = M.closed ? "Complete in RentalWorks" : `${T.done.toLocaleString()} of ${T.o.toLocaleString()} ${T.out + T.in ? "staged or out" : "staged"} \u00B7 ${T.o ? Math.floor(T.done / T.o * 100) : 0}%`;
+  $("bart2").textContent = M.closed ? "no staged or out counts to follow" : (shipTxt(h) || "kit headers not counted");
+  const fix = shipFix(h);
+  $("rem").innerHTML = fix ? `<div class="info" style="border-top:1px solid var(--line)">${esc(fix)}</div>` : "";
   paintStat();
 }
 
@@ -612,18 +646,19 @@ function renderItem() {
   const it = S.model.items.find(x => x.key === S.itemKey);
   const top = `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>`;
   if (!it) return top + `<div class="none">That item is no longer on the order.</div>`;
-  const kit = it.st === "kit" || it.lines.every(x => x.cls === "K"), hc = it.d.length > 30 ? "xs" : (it.d.length > 11 ? "sm" : "");
+  const kit = it.st === "kit" || it.lines.every(x => x.hdr), plain = kit || it.st === "closed", hc = it.d.length > 30 ? "xs" : (it.d.length > 11 ? "sm" : "");
   let inside = "";
   for (const x of it.lines.filter(x => x.kids)) {
     inside += `<div class="sec">Inside line ${x.i}: ${x.kidsShort ? plural(x.kidsShort, "line") + " of " + x.kids + " not fully staged" : "all " + plural(x.kids, "line") + " staged"}</div>` +
       x.kidLines.map(c => lineRow(c, lineRight(c), c.l - x.l - 1)).join("");
   }
   return top + `<div class="head"><h1${hc ? ` class="${hc}"` : ""}>${esc(it.d)}</h1><div class="sub s">${esc([it.ic, it.type, "In house " + it.ih].filter(Boolean).join(" · "))}</div></div>
-    <div class="big"><div><div class="n">${kit ? it.o : it.done}</div><div class="c">${kit ? (it.o === 1 ? "kit" : "kits") + " on this order" : "of " + it.o + " staged" + (it.out ? " · " + it.out + " out" : "")}</div></div><div class="r">${pillFor(it).replace('class="pill ', 'class="pill lg ')}</div></div>
+    <div class="big"><div><div class="n">${plain ? it.o : it.done}</div><div class="c">${kit ? (it.o === 1 ? "kit" : "kits") + " on this order" : plain ? "on this order" : "of " + it.o + (it.out + it.in ? " staged or out" : " staged") + (it.out ? " \u00B7 " + it.out + " out" : "") + (it.in ? " \u00B7 " + it.in + " returned" : "")}</div></div><div class="r">${pillFor(it).replace('class="pill ', 'class="pill lg ')}</div></div>
     <div class="list">
       <div class="sec">${it.lines.length === 1 ? "Where it sits on this order" : "The " + it.lines.length + " lines it sits on"}</div>
       ${it.lines.map(x => `<div class="row q"><span class="who"><span class="nm">${x.par ? esc(x.par) : "Top-level line"}</span><span class="mt">Line ${x.i} · ${esc(CLS[x.cls] || x.cls)}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt">${lineRight(x)}</span></div>`).join("")}
       ${inside}
+      ${it.lines.some(x => x.twin) ? `<div class="info s">One of these kit lines has nothing under it: RentalWorks lists the contents once, under the next line of the same kit.</div>` : ""}
       ${kit ? `<div class="info s">A kit header is never staged itself. RentalWorks stages what is inside it.</div>` : ""}
     </div>`;
 }
@@ -659,7 +694,7 @@ function renderMissing() {
     <div class="tabs txt" role="group" aria-label="Group by">${tab("house", "Warehouse")}${tab("kit", "By kit")}</div>
     ${house ? (M.short.length ? `<div class="tot" style="border-top:none"><div><div class="n${H.none.length ? " yl" : ""}">${H.none.length}</div><div class="c">not in house</div></div><div><div class="n">${H.some.length}</div><div class="c">not enough in house</div></div><div><div class="n">${H.ok.length}</div><div class="c">in the warehouse</div></div></div><div class="totnote">Items, not lines. One item can be short on several lines.</div>` : "")
       : (M.places.length && !S.crew ? `<label class="chk"><input type="checkbox" id="everyLine"${S.everyLine ? " checked" : ""}><span>Show every line</span></label>` : "")}
-    <div class="list">${body || `<div class="none">Every real line on this order is staged or out.</div>`}
+    <div class="list">${body || `<div class="none">${M.closed ? "RentalWorks marks this order complete and shows nothing staged, out or returned on it. There is nothing to pull." : "Every real line on this order is staged or out."}</div>`}
       <div class="info s">${house ? "In house is RentalWorks' count for the item at " + (wh ? "the " + esc(wh) + " warehouse" : "this order's warehouse") + " right now. Other warehouses are not counted. It leaves out what is already staged, and it cannot tell whether those pieces are promised to another order." : "Kit headers themselves are left out of the count. A kit shows here when something inside it is short."}</div></div>
     <div class="bar col"><button class="cta wide" data-act="copy"${M.short.length ? "" : " disabled"}>Copy the list ${IC.arrow}</button>${S.copied ? `<div class="t2" id="copied">${esc(S.copied)}</div>` : ""}</div>`;
 }
@@ -667,25 +702,24 @@ function renderMissing() {
 // ── Summary ──
 function renderSummary() {
   const M = S.model, T = M.tot, h = S.data.header || {};
-  const ks = M.kits.filter(x => x.cat === "kitshort"), kq = M.kits.filter(x => x.cat === "kitq"), ko = M.kits.filter(x => x.cat === "kitok");
+  const ks = M.kits.filter(x => x.cat === "kitshort"), ko = M.kits.filter(x => x.cat === "kitok"), fix = shipFix(h);
   const sec = (title, arr, right) => arr.length ? `<div class="sec">${title} (${arr.length})</div>` + arr.map(x => lineRow(x, right(x))).join("") : "";
-  const deps = M.hasDepts ? `<div class="sec">By department</div>` + M.depts.map(dp => `<div class="row q"><span class="who"><span class="nm">${esc(dp.name)}</span><span class="mt">${plural(dp.lines, "line")} · ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged</span></span>${dp.shortLines ? `<span class="pill y">${dp.shortPcs} short</span>` : `<span class="pill k">${IC.check}Staged</span>`}</div>`).join("") : "";
+  const deps = M.hasDepts ? `<div class="sec">By department</div>` + M.depts.map(dp => `<div class="row q"><span class="who"><span class="nm">${esc(dp.name)}</span><span class="mt">${plural(dp.lines, "line")}${S.model.closed ? "" : ` \u00B7 ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged`}</span></span>${deptPill(dp)}</div>`).join("") : "";
   return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
-    <div class="head"><h1>${T.o ? Math.floor(T.done / T.o * 100) : 0}%</h1><div class="sub">${T.done.toLocaleString()} of ${T.o.toLocaleString()} pcs staged${T.out ? " or out" : ""}</div></div>
+    <div class="head"><h1${M.closed ? ' class="sm"' : ""}>${M.closed ? "Complete" : (T.o ? Math.floor(T.done / T.o * 100) : 0) + "%"}</h1><div class="sub">${M.closed ? "RentalWorks marks this order complete. It shows no staged, out or returned counts for it." : `${T.done.toLocaleString()} of ${T.o.toLocaleString()} pcs staged${T.out + T.in ? " or out" : ""}${T.in ? " \u00B7 " + T.in.toLocaleString() + " returned" : ""}`}</div></div>
     <div class="tot"><div><div class="n${M.short.length ? " yl" : ""}">${M.short.length}</div><div class="c">lines not staged</div></div><div><div class="n">${T.out.toLocaleString()}</div><div class="c">pcs out the door</div></div><div><div class="n">${ks.length}</div><div class="c">kits short inside</div></div></div>
     <div class="totnote">Kit header lines are left out of the count. RentalWorks stages what is inside them.</div>
-    <div class="info"><p>${esc(h.description || "")}</p><p>${esc([h.warehouse, h.status, shipTxt(h.shipDate)].filter(Boolean).join(" · "))}</p><p>Pick ${esc(shortDate(h.pickDate, h.pickTime))} · Start ${esc(shortDate(h.startDate, h.startTime))} · Stop ${esc(shortDate(h.stopDate, h.stopTime))}</p></div>
+    <div class="info"><p>${esc(h.description || "")}</p><p>${esc([h.warehouse, h.status, shipTxt(h)].filter(Boolean).join(" \u00B7 "))}</p>${fix ? `<p>${esc(fix)}</p>` : ""}<p>Pick ${esc(shortDate(h.pickDate, h.pickTime))} · Start ${esc(shortDate(h.startDate, h.startTime))} · Stop ${esc(shortDate(h.stopDate, h.stopTime))}</p></div>
     <button class="linkrow" data-act="missing"><span>${esc(missTxt(M))}</span>${IC.arrow}</button>
     ${S.diff ? `<button class="linkrow" data-act="changes"><span>Moved ${esc(when(S.diff.from))} to ${esc(when(S.diff.to))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button>` : ""}
     ${S.crew ? "" : `<button class="linkrow" data-act="links"><span>Crew links</span>${IC.arrow}</button>`}
     <div class="list">
       ${deps}
-      ${sec("Kits with a shortfall inside", ks, x => `<span class="v">${x.kidsShort} of ${x.kids}</span><span class="mt">lines short</span>`)}
-      ${sec("Kit headers with nothing listed under them", kq, x => `<span class="v">${x.p}</span><span class="mt">check in RentalWorks</span>`)}
+      ${sec("Kits with a shortfall inside", ks, x => `<span class="v">${x.kidsShort} of ${x.under}</span><span class="mt">lines short</span>`)}
       ${sec("Sub-vendor gear not staged yet", M.vendor, x => `<span class="v">${x.p} short</span><span class="mt">${x.done} of ${x.o}</span>`)}
       ${sec("Custom / misc lines not staged", M.misc, x => `<span class="v">${x.p}</span><span class="mt">${x.done} of ${x.o}</span>`)}
       ${sec("Over-staged", M.over, x => `<span class="v">+${x.done - x.o}</span><span class="mt">${x.done} of ${x.o}</span>`)}
-      ${ko.length ? `<button class="fold" data-act="ko" aria-expanded="${!!S.showKo}"><span>${plural(ko.length, "kit header")} with everything inside staged</span>${IC.down}</button>${S.showKo ? ko.map(x => lineRow(x, `<span class="pill w">${IC.check}${x.kids} lines</span>`)).join("") : ""}` : ""}
+      ${ko.length ? `<button class="fold" data-act="ko" aria-expanded="${!!S.showKo}"><span>${plural(ko.length, "kit header")} with everything inside staged</span>${IC.down}</button>${S.showKo ? ko.map(x => lineRow(x, `<span class="pill w">${IC.check}${x.under} lines</span>`)).join("") : ""}` : ""}
       <div class="info s">Read live from RentalWorks (Order Status, all ${M.lines.length} lines) through the dashboard worker. Read-only: nothing here changes RentalWorks.</div>
     </div>
     <div class="bar"><div><div class="t1">Re-reads every 10 minutes</div><div class="t2">while this page is open</div></div><button class="cta" data-act="refresh">Read again ${IC.arrow}</button></div>`;
@@ -824,8 +858,15 @@ async function boot() {
   S.deal = store.get("pull_deal", null); if (!S.deal || !Array.isArray(S.deal.orders)) S.deal = null;
   if (S.crew) {
     S.deal = null; S.view = "sheet";                          // crew start on the pull sheet: every line, in order
-    try { S.crewInfo = await getJson("/rw/crew/me"); }
-    catch (e) { if (e.auth) { authFail(); render(); return; } S.crewInfo = null; S.screen = "pick"; S.pickMsg = "Could not check the crew link: " + e.message; render(); return; }
+    try { S.crewInfo = await getJson("/rw/crew/me"); if (!pin()) store.set("pull_crew_info", { code: S.crew, info: S.crewInfo }); }
+    catch (e) {
+      if (e.auth) { authFail(); render(); return; }
+      // No signal (or the worker is down): carry on with what this link was last known to cover, from the copy on this phone.
+      const kept = store.get("pull_crew_info", null), okKept = kept && kept.code === S.crew && kept.info && Array.isArray(kept.info.orders) && (!e.status || e.status >= 500);
+      if (okKept && new Date(kept.info.expires).getTime() < Date.now()) { authFail(); render(); return; }
+      if (okKept) S.crewInfo = kept.info;
+      else { S.crewInfo = null; S.screen = "pick"; S.pickMsg = "Could not check the crew link: " + e.message; render(); return; }
+    }
     const mine = S.crewInfo.orders || [], last = store.raw("pull_order");
     const order = mine.includes(fromUrl) ? fromUrl : mine.includes(last) ? last : mine.length === 1 ? mine[0] : "";
     if (order) openOrder(order); else { S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {} render(); if (mine[0]) loadDeal(mine[0]); }
@@ -840,6 +881,11 @@ function due() { return live() && Date.now() - new Date(S.data.fetchedAt).getTim
 setInterval(() => { if (document.hidden) return; if (due()) load(false); else paintStat(); }, TICK_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (due()) load(false); else paintStat(); } });
 boot();
+// Offline copy: the same script the dashboard and Show Hours use. It keeps this page's shell on the phone so it opens with no signal;
+// the page then shows its last saved read. It never keeps or serves RentalWorks data.
+if ("serviceWorker" in navigator && location.origin === WORKER) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}
 </script>
 </body>
 </html>
