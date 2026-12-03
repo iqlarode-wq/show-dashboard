@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2.8 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders) -->
+<!-- build: 2026-12-03 p2.9 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -161,6 +161,7 @@
   .chip[aria-current="true"] { background: #FFFFFF; color: var(--ink); }
   .barbtns { display: flex; align-items: center; gap: 4px; flex: none; }
   /* p2.7: the picked bar has two rows for the PM: what is picked (and Clear), then two equal actions. */
+  .head h1:focus { outline: none; }      /* p2.9: the heading takes focus when the screen changes; it is not a control, so no ring */
   .barrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .barrow > div { min-width: 0; overflow-wrap: anywhere; }
   .barrow .lnk { flex: none; margin: -10px -10px -6px 0; }
@@ -957,11 +958,20 @@ function render() {
   const fn = { gate: renderGate, ended: renderEnded, pick: renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks }[S.screen];
   const oi = $("ordInput"), typed = oi ? oi.value : "";     // Orders redraws itself as the checks come in: keep what is being typed
   const fm = drawn === S.screen ? focusMark() : null;       // p2.7: and keep keyboard focus on the same control (a tick box, a tab, a button)
+  const moved = drawn !== "" && drawn !== S.screen;          // p2.9: a different screen from the one before
   app().innerHTML = fn ? fn() : "";
   drawn = S.screen;
   if (S.screen === "order") paintOrder();
   if (S.screen === "pick" && typed) { const n = $("ordInput"); if (n) n.value = typed; }
   focusBack(fm);
+  if (moved) focusHead();
+}
+// p2.9: a new screen starts at its heading. Without this, focus stayed on a control that no longer exists, so a keyboard or
+// screen-reader user began the new screen from nowhere. The heading is not a control: it takes focus quietly (no ring) and the next Tab goes on from it.
+function focusHead() {
+  const h = app().querySelector("h1"); if (!h) return;
+  h.setAttribute("tabindex", "-1");
+  try { h.focus({ preventScroll: true }); } catch (e) {}
 }
 // A screen is redrawn whole. Without this a keyboard or screen-reader user is thrown back to the top of the page after every tick.
 let drawn = "";

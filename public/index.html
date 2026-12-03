@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-03 r21 (r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
+<!-- build: 2026-12-03 r22 (r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -512,6 +512,51 @@
     #subnav a:active { background: var(--panel2); }
     #subnav a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   }
+
+  /* ════════ r22: easier to tap and to reach (design review 2026-12-03, proposal C) ════════
+     Nothing here changes what the page says or checks. On a laptop with a mouse the only visible change is that Hours and
+     Pull status come first in a show's row of links. */
+  .links .lgo, .links .lout { display: contents; }
+  .datebar .d { flex: 1 0 auto; }                         /* a date cell is never narrower than its own text ("Dec 3 · today") */
+  /* Nothing you click is under 24 px, mouse or not: the small ones keep their look and an invisible ::after takes the click. */
+  .fdel, .tkb { position: relative; }
+  .fdel::after { content: ""; position: absolute; inset: -6px -3px; }      /* the 18 x 13 "x" answers over 24 x 25 */
+  .tkb::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; }
+  .vlink, .mailfoot a { display: inline-block; padding: 4px 0; margin: -4px 0; }
+  @media (max-width: 760px), (pointer: coarse) {
+    /* Every control at least 44 px to the finger. Where growing the control would push the layout around, the control keeps
+       its size and an invisible ::after makes the area that answers a tap 44 px. */
+    #refreshBtn { min-width: 44px; min-height: 44px; }
+    #backBtn { min-height: 44px; padding: 0 16px; margin-top: 4px; }
+    .grp-h { min-height: 44px; }
+    .cl-h { padding-top: 13px; padding-bottom: 13px; }
+    .lsec { min-height: 44px; }
+    details.sub summary { padding: 13px 0; }
+    .mail > .hd, .mtg > .hd { padding: 12px 0; }
+    .mailfoot a { padding: 13px 0; margin: 0; }
+    .tap { box-sizing: border-box; min-width: 44px; padding: 13px 12px; margin: -13px -12px; text-align: center; }
+    .vlink { display: inline-block; padding: 13px 0; margin: -13px 0; }
+    .links .lk a, .links .lk .ed { min-height: 44px; }
+    .links .lk .ed { min-width: 44px; justify-content: center; }
+    a.fvo { min-height: 44px; }
+    .tkall { position: relative; }
+    .tkb::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+    .tkall::after { content: ""; position: absolute; inset: -10px -4px; }
+    .fdel::after { inset: -16px -13px; }
+  }
+  @media (max-width: 760px) {
+    /* The date strip: three to a row, wrapping, nothing cut off and nothing to scroll. */
+    .datebar { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0 12px; overflow: visible; }
+    .datebar .d { min-width: 0; padding: 8px 0; }
+    .datebar .v { font-size: 15px; }
+    /* Links: this show's two pages on their own row; the outline links in one row that scrolls, running off the right edge so it shows there is more. */
+    .links { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
+    .links .lgo { display: flex; gap: 8px; }
+    .links .lgo a { flex: 1; justify-content: space-between; }
+    .links .lout { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-right: -18px; padding-right: 18px; }
+    .links .lout::-webkit-scrollbar { display: none; }
+    .links .lout > * { flex: none; white-space: nowrap; }
+  }
 </style>
 </head>
 <body class="home">
@@ -529,14 +574,14 @@
     <div id="topStats"></div>
     <a id="pullBtn" href="/pull">Pull</a>
     <a id="hoursBtn" href="/time">Hours</a>
-    <span id="updated"></span>
+    <span id="updated" role="status"></span>
     <button id="refreshBtn" aria-label="Refresh">↻</button>
   </div>
   <nav id="subnav" aria-label="Other pages"><a href="/pull">Pull status</a><a href="/time">Show hours</a></nav>
-  <div id="errBar"><span id="errTxt"></span><button onclick="loadAll()">Retry</button></div>
+  <div id="errBar" role="alert"><span id="errTxt"></span><button onclick="loadAll()">Retry</button></div>
   <div id="main">
-    <div id="list"></div>
-    <div id="detail">
+    <div id="list" role="navigation" aria-label="Brief and shows"></div>
+    <div id="detail" role="main">
       <button id="backBtn">‹ Brief</button>
       <div class="inner" id="detailInner"><div id="msg">Loading shows…</div></div>
     </div>
@@ -1307,15 +1352,18 @@ function renderDetail() {
     : "none logged";
 
   // AV Binder is the one link Iq fills in himself (r13): a pencil next to it, or "Add AV Binder link" if empty.
-  const linkBtns = Object.entries(s.links).filter(([k, u]) => u && k !== "AV Binder")
+  // r22: Hours and Pull status (this show's own pages) lead as one group; the outline links follow as another.
+  // On a laptop both flow in one wrapping row. On a phone the first group is a row and the second is one row that scrolls sideways.
+  const linkPri = `<a class="hrs" href="${WORKER}/time?show=${s.id}">Hours</a>`
+    + (/^\d{4,8}$/.test(s.quote || "") ? `<a class="hrs" href="${WORKER}/pull?show=${s.quote}">Pull status</a>` : "");   // r20: this show on the Pull Status page. r21: its order list (every order on the show), not the one order
+  const linkSec = Object.entries(s.links).filter(([k, u]) => u && k !== "AV Binder")
     .map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${k} <span class="arr">↗</span></a>`).join("")
     + (s.links["AV Binder"]
         ? `<span class="lk"><a href="${esc(s.links["AV Binder"])}" target="_blank" rel="noopener">AV Binder <span class="arr">↗</span></a><button class="ed" id="avbEdit" aria-label="Change AV Binder link" title="Change link">${ic("edit")}</button></span>`
         : `<button class="add" id="avbEdit">${ic("edit")} Add AV Binder link</button>`)
-    + `<a class="hrs" href="${WORKER}/time?show=${s.id}">Hours</a>`
-    + (/^\d{4,8}$/.test(s.quote || "") ? `<a class="hrs" href="${WORKER}/pull?show=${s.quote}">Pull status</a>` : "")   // r20: this show on the Pull Status page. r21: its order list (every order on the show), not the one order
     + `<a href="https://airtable.com/${BASE}/${EVENTS_TBL}/${s.id}" target="_blank" rel="noopener">Airtable <span class="arr">↗</span></a>`
     + `<button id="icsBtn">${ic("cal")} Add to calendar</button>`;
+  const linkBtns = `<div class="lgo">${linkPri}</div><div class="lout">${linkSec}</div>`;
   const avbForm = `<form id="avbForm" class="avbform" hidden autocomplete="off"><input id="avbUrl" type="text" inputmode="url" spellcheck="false" placeholder="Paste the AV Binder link (https://…)" value="${esc(s.links["AV Binder"] || "")}"><button class="btn" type="submit" id="avbSave">Save to Airtable</button><button class="btn ghost" type="button" id="avbCancel">Cancel</button><span class="msg" id="avbMsg"></span></form>`;
 
   const mapsQ = encodeURIComponent([s.venue, s.address].filter(Boolean).join(", "));
@@ -1347,7 +1395,7 @@ function renderDetail() {
       ${s.quote ? `<span>Quote ${esc(s.quote)}</span>` : ""}
       ${s.booth && !s.title.includes("#" + s.booth) ? `<span>Booth ${esc(s.booth)}</span>` : ""}
       ${s.status && s.status !== "Confirmed" ? `<span class="warm">${esc(s.status)}</span>` : ""}
-      ${s.venue ? `<span><a href="https://maps.google.com/?q=${mapsQ}" target="_blank" rel="noopener">${esc(s.venue)}</a>${s.cityState ? ", " + esc(s.cityState) : ""}</span>` : ""}
+      ${s.venue ? `<span><a class="vlink" href="https://maps.google.com/?q=${mapsQ}" target="_blank" rel="noopener">${esc(s.venue)}</a>${s.cityState ? ", " + esc(s.cityState) : ""}</span>` : ""}
     </div>
     <p class="sh-status" id="shStatus">${showStatusHtml(s)}</p>
     <div id="shHero">${showHeroesHtml(s)}</div>
@@ -2219,7 +2267,7 @@ function timelineHtml() {
     const ship = s.dates["Booth Ship"];
     const tick = ship && ship >= start && dd(ship, start) < span ? `<div class="tick" style="left:${mid(ship).toFixed(3)}%" title="Ships ${esc(fmtD(ship))}"></div>` : "";
     const bar = st ? `<div class="bar ${s.travel ? "travel" : "remote"}" style="${st}" data-go="${s.id}" title="${esc(s.title)} · ${esc(fmtRange(s.tlStart, s.tlEnd))}">${core}</div>` : "";
-    return `<div class="lab" data-go="${s.id}" title="${esc(s.title)}">${esc(shortTitle(s.title))}</div><div class="trk" style="${grid}">${bar}${tick}${nowLine}</div>`;
+    return `<div class="lab" data-go="${s.id}" tabindex="0" role="link" aria-label="Open ${esc(s.title)}" title="${esc(s.title)}">${esc(shortTitle(s.title))}</div><div class="trk" style="${grid}">${bar}${tick}${nowLine}</div>`;
   }).join("");
 
   return `<div class="tl">
