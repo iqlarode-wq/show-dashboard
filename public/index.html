@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-03 r20 (r16 plus the way into Pull Status: a Pull pill in the top bar, and a Pull status link on each show that has a quote number. On a phone the two top-bar pills lose their arrows so the bar still fits. Nothing else changed.) -->
+<!-- build: 2026-12-03 r20.1 (r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -87,6 +87,7 @@
   #refreshBtn:hover { color: var(--text); background: var(--panel2); }
   #hoursBtn, #pullBtn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--accent); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   #hoursBtn:hover, #pullBtn:hover { background: var(--panel2); }
+  #subnav { display: none; }
   #main { display: flex; flex: 1; min-height: 0; }
 
   /* ── Sidebar: one calm line per show ── */
@@ -458,7 +459,7 @@
   #hoursBtn:hover, #pullBtn:hover { background: #FF7A33; }
   #updated { order: 1; } #pullBtn { order: 2; } #hoursBtn { order: 2; } #refreshBtn { order: 3; }
   #topbar #pullBtn { margin-right: -6px; }   /* r20: the two pills sit as a pair */
-  #hoursBtn::after, #pullBtn::after, .btn.pri[data-go]::after, .links a.hrs::after { content: ""; width: 20px; height: 10px; flex: none; background: currentColor;
+  #hoursBtn::after, #pullBtn::after, #subnav a::after, .btn.pri[data-go]::after, .links a.hrs::after { content: ""; width: 20px; height: 10px; flex: none; background: currentColor;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat; }
   .nav .cnt { background: var(--red); color: var(--ink); }
@@ -501,8 +502,15 @@
     .btn { min-height: 44px; }
     .links a, .links button { min-height: 44px; }
     .links .lk a, .links .lk .ed { min-height: 41px; }
-    #hoursBtn, #pullBtn { min-height: 38px; }
-    #hoursBtn::after, #pullBtn::after { display: none; }   /* r20: two pills on a phone-width bar; without the arrows the refresh button still fits */
+    /* r20.1: on a phone the top bar keeps only the name, the live time and refresh. The two ways out of the dashboard
+       sit in one row under it, on the Brief only (a show page has its own Hours and Pull status links). They are links to
+       other pages, so they read as links: orange text, hairlines, a full-height touch target each. */
+    #hoursBtn, #pullBtn { display: none; }
+    body.home #subnav { display: grid; grid-template-columns: 1fr 1fr; flex: none; border-bottom: 1px solid var(--line); }
+    #subnav a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 18px; color: var(--accent); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+    #subnav a + a { border-left: 1px solid var(--line); }
+    #subnav a:active { background: var(--panel2); }
+    #subnav a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   }
 </style>
 </head>
@@ -524,6 +532,7 @@
     <span id="updated"></span>
     <button id="refreshBtn" aria-label="Refresh">↻</button>
   </div>
+  <nav id="subnav" aria-label="Other pages"><a href="/pull">Pull status</a><a href="/time">Show hours</a></nav>
   <div id="errBar"><span id="errTxt"></span><button onclick="loadAll()">Retry</button></div>
   <div id="main">
     <div id="list"></div>
