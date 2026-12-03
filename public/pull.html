@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2.6 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them) -->
+<!-- build: 2026-12-03 p2.7 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -59,8 +59,8 @@
   .tab { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 48px; min-width: 58px; padding: 8px 6px 0 6px; font-size: 15px; white-space: nowrap; }
   .tab i { display: block; width: 100%; height: 2px; background: transparent; }
   .tab small { font-size: 12px; margin-left: 4px; }
-  .tab[aria-current="true"] { font-weight: 700; }
-  .tab[aria-current="true"] i { background: #FFFFFF; }
+  .tab[aria-pressed="true"] { font-weight: 700; }
+  .tab[aria-pressed="true"] i { background: #FFFFFF; }
   .tabs.txt { gap: 20px; padding: 0 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .tabs.txt .tab { min-width: 0; padding: 8px 0 0 0; }
 
@@ -73,7 +73,8 @@
   .row .rt { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; flex: none; }
   .row .rt .v { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .row.q { cursor: default; }
-  mark { background: none; color: #FFFFFF; font-weight: 700; }
+  /* p2.7: a search match was white on orange (3.2 to 1, under the 4.5 small text needs). Now it keeps the text colour and is bold and underlined. */
+  mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
   .pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; white-space: nowrap; flex: none; }
   .pill.y { background: var(--yellow); color: var(--ink); }
   .pill.k { background: var(--black); color: #FFFFFF; }
@@ -159,6 +160,14 @@
   .chip b { font-weight: 700; font-variant-numeric: tabular-nums; }
   .chip[aria-current="true"] { background: #FFFFFF; color: var(--ink); }
   .barbtns { display: flex; align-items: center; gap: 4px; flex: none; }
+  /* p2.7: the picked bar has two rows for the PM: what is picked (and Clear), then two equal actions. */
+  .barrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .barrow > div { min-width: 0; overflow-wrap: anywhere; }
+  .barrow .lnk { flex: none; margin: -10px -10px -6px 0; }
+  .bar .pair { display: flex; gap: 8px; }
+  .bar .pair > * { flex: 1; min-height: 48px; }
+  .bar .pair .mini { font-size: 14px; }
+  .bar .t2.yl { color: var(--yellow); }
   .bar .lnk { min-height: 44px; padding: 0 10px; font-size: 13px; font-weight: 500; color: #FFFFFF; text-decoration: underline; text-underline-offset: 3px; }
   @keyframes nx { from { transform: translateX(26px); opacity: .3; } }
   @keyframes pv { from { transform: translateX(-26px); opacity: .3; } }
@@ -170,7 +179,7 @@
 </style>
 </head>
 <body data-screen="order">
-<div id="app"><div class="none">Loading…</div></div>
+<main id="app"><div class="none">Loading…</div></main>
 
 <script>
 "use strict";
@@ -235,7 +244,8 @@ const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"))
 const S = { screen: "boot", order: "", data: null, model: null, view: "items", shortOnly: false, q: "", itemKey: "", loading: false, err: "", gateMsg: "", pickMsg: "",
   scroll: {}, copied: "", crew: "", crewInfo: null, deal: null, dealFresh: false, diff: null, deptOpen: {}, missOpen: {}, showDone: false, showKo: false, everyLine: false, missView: "house",
   links: null, linkSel: {}, newLink: null, linkMsg: "", revokeAsk: "", checking: false,
-  wh: "", set: [], showWait: "", dealSeq: 0 };          // p2.6: the warehouse filter on Orders, the orders picked to swipe between, a show being read
+  wh: "", set: [], showWait: "", dealSeq: 0,
+  sendAsk: false, sending: false, sendMsg: "", linkDays: 14 };     // p2.7: the "send these to crew?" question on Orders; how long a new link lasts          // p2.6: the warehouse filter on Orders, the orders picked to swipe between, a show being read
 const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
 
 // ════════ model: turn RentalWorks' rows into lines, items and a status for each ════════
@@ -509,8 +519,10 @@ function setRowHtml() {
 function paintSet() {
   const el = $("setrow"); if (!el) return;
   const h = setRowHtml(); if (el._h === h) return;
+  const had = el.contains(document.activeElement);
   el._h = h; el.innerHTML = h;
-  const cur = el.querySelector('[aria-current="true"]');      // keep the order on screen in sight in the row, without moving the page
+  const cur = el.querySelector('[aria-current="true"]');
+  if (had && cur) { try { cur.focus({ preventScroll: true }); } catch (e) {} }      // keep the order on screen in sight in the row, without moving the page
   if (cur) el.scrollLeft = Math.max(0, cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2);
 }
 // The show's warehouses, busiest first: [name, open orders there]. The worker sends each order's warehouse (r21); an older saved
@@ -519,7 +531,7 @@ const whName = (o, verd) => String((o && o.warehouse) || ((verd || {})[o && o.or
 function whList(orders, verd) {
   const m = new Map();
   for (const o of orders) { const w = whName(o, verd); if (w) m.set(w, (m.get(w) || 0) + (isDone(o) ? 0 : 1)); }
-  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return [...m.entries()].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));      // p2.7: a warehouse with nothing open is not worth a tab
 }
 async function tryPin() {
   const inp = $("pinInput"), v = inp ? inp.value.trim() : "";
@@ -535,7 +547,7 @@ async function tryPin() {
 // Crew links (PIN only): list, make, switch off.
 async function loadLinks() {
   try { const j = await getJson("/rw/crew"); S.links = j.codes || []; S.linkMsg = ""; } catch (e) { if (e.auth) authFail(); else S.linkMsg = "Could not read the crew links: " + e.message; }
-  if (S.screen === "links" || S.screen === "gate") render();
+  if (S.screen === "links" || S.screen === "gate" || (S.screen === "pick" && S.sendAsk)) render();
 }
 async function postLinks(qs, body) {
   const res = await fetch(`${WORKER}/rw/crew?${qs ? qs + "&" : ""}${auth()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -544,15 +556,27 @@ async function postLinks(qs, body) {
   if (!j || !j.ok) throw new Error((j && j.error) || ("The worker answered HTTP " + res.status + "."));
   return j;
 }
-async function makeLink() {
-  const orders = Object.keys(S.linkSel).filter(o => S.linkSel[o]);
+// batch: the orders ticked on Orders (p2.7, always a 14-day link). Without it: what is ticked on the Crew links screen, for S.linkDays days.
+// One tap makes one link: a second tap while the first is still out does nothing.
+async function makeLink(batch) {
+  const orders = batch || Object.keys(S.linkSel).filter(o => S.linkSel[o]);
   if (!orders.length) { S.linkMsg = "Tick at least one order."; render(); return; }
+  if (S.sending) return;
+  S.sending = true; render();
+  let made = false;
   try {
     const label = ((S.deal && S.deal.deal) || (S.data && S.data.header && S.data.header.description) || "").replace(/\s*#\s*$/, "").slice(0, 80);
-    const j = await postLinks("", { orders, label, days: 14 });
-    S.links = j.codes || []; S.newLink = { code: j.code, link: j.link, orders }; S.linkMsg = "";
-  } catch (e) { if (e.auth) authFail(); else S.linkMsg = "Could not make the link: " + e.message; }
-  render();
+    const j = await postLinks("", { orders, label, days: batch ? 14 : S.linkDays });
+    S.links = j.codes || []; S.newLink = { code: j.code, link: j.link, orders }; S.linkMsg = ""; made = true;
+  } catch (e) { if (e.auth) authFail(); else if (batch) S.sendMsg = "Could not make the link: " + e.message; else S.linkMsg = "Could not make the link: " + e.message; }
+  S.sending = false;
+  if (made && batch && S.screen === "pick") { S.sendAsk = false; S.sendMsg = ""; S.linkSel = {}; orders.forEach(o => { S.linkSel[o] = true; }); S.revokeAsk = ""; go("links"); }   // the link, with Copy and Share
+  else render();
+}
+const mdy = d => new Date(d).toLocaleDateString([], { month: "numeric", day: "numeric" });
+function openLinks() {                                        // the Crew links screen, starting from the picked orders (or the order on screen)
+  S.linkSel = {}; (S.screen === "pick" && pickedNow.length ? pickedNow : S.order ? [S.order] : []).forEach(o => { S.linkSel[o] = true; });
+  S.sendAsk = false; S.sendMsg = ""; S.newLink = null; S.linkMsg = ""; S.revokeAsk = ""; S.links = null; go("links"); loadLinks();
 }
 async function revokeLink(code) {
   if (S.revokeAsk !== code) { S.revokeAsk = code; render(); return; }
@@ -674,12 +698,31 @@ function renderPick() {
   }
   // Warehouse tabs: only when the show pulls from more than one. The number is the open orders there.
   const tabs = whs.length > 1 ? `<div class="tabs txt" role="group" aria-label="Warehouse">` + [["", "All", all.filter(o => !done(o)).length]].concat(whs.map(x => [x[0], x[0], x[1]]))
-    .map(([k, l, n]) => `<button class="tab" data-act="wh" data-w="${esc(k)}"${wh === k ? ' aria-current="true"' : ""}><span>${esc(l)}<small>${n}</small></span><i></i></button>`).join("") + `</div>` : "";
+    .map(([k, l, n]) => `<button class="tab" data-act="wh" data-w="${esc(k)}" aria-pressed="${wh === k}" aria-label="${esc(k ? l : "All warehouses")}, ${plural(n, "open order")}"><span>${esc(l)}<small>${n}</small></span><i></i></button>`).join("") + `</div>` : "";
   const ats = open.map(o => verd[o.order] && new Date(verd[o.order].at).getTime()).filter(t => t && !isNaN(t));
   const asof = S.showWait ? "" : S.checking ? "checking…" : open.length && ats.length === open.length ? "as of " + when(new Date(Math.min(...ats)).toISOString()) : "";
   const sub = t => `${esc(S.showWait ? "Reading this show's orders…" : t)}${asof ? " · " + asof : ""}`;
-  const bar = pickedNow.length ? `<div class="bar"><div><div class="t1">${pickedNow.length} picked</div><div class="t2">${pickedNow.length > 1 ? "swipe between them" : "tick another to swipe"}</div></div>
-      <span class="barbtns"><button class="lnk" data-act="pickclear">Clear</button><button class="cta" data-act="viewset">View${pickedNow.length > 1 ? " " + pickedNow.length : ""} ${IC.arrow}</button></span></div>` : "";
+  // The bar under the list once something is ticked. Crew: view only. PM (p2.7): view, or send the same batch to crew.
+  // "Send to crew" asks one thing in place: make a 14-day link for exactly these, or customize (other orders, another length).
+  // If a link for exactly these orders is already in use, that one is offered again instead of making a second.
+  const nP = pickedNow.length, these = nP === 1 ? "this order" : "these " + nP;
+  const count = `<div class="t1">${nP} picked</div><div class="t2">${nP > 1 ? "swipe between them" : "tick another to swipe"}</div>`;
+  const viewBtn = `<button class="cta" data-act="viewset">View${nP > 1 ? " " + nP : ""} ${IC.arrow}</button>`;
+  let bar = "";
+  if (nP && S.crew) bar = `<div class="bar"><div role="status">${count}</div><span class="barbtns"><button class="lnk" data-act="pickclear">Clear</button>${viewBtn}</span></div>`;
+  else if (nP && !S.sendAsk) bar = `<div class="bar col"><div class="barrow"><div role="status">${count}</div><button class="lnk" data-act="pickclear">Clear</button></div>
+      <div class="pair"><button class="mini o" data-act="sendask">Send to crew</button>${viewBtn}</div></div>`;
+  else if (nP) {
+    const same = S.links ? S.links.find(c => Array.isArray(c.orders) && c.orders.length === nP && pickedNow.every(o => c.orders.includes(o))) : null;
+    const checking = S.links === null && !S.linkMsg;
+    const t1 = same ? `You already have a link for ${these}` : `Send ${these} to crew?`;
+    const t2 = S.sendMsg || (same ? `${pickedNow.join(", ")}. It ends ${mdy(same.expires)}. Use it again, or customize to make another.`
+      : `${pickedNow.join(", ")}. The link opens only ${nP === 1 ? "this order" : "these orders"} and ends by itself in 14 days.`);
+    const main = same ? `<button class="cta" data-act="senduse" data-code="${esc(same.code)}">Use that link ${IC.arrow}</button>`
+      : `<button class="cta" data-act="sendmake"${checking || S.sending ? " disabled" : ""}>${S.sending ? "Making…" : checking ? "Checking…" : "Make link"} ${IC.arrow}</button>`;
+    bar = `<div class="bar col" role="group" aria-label="Send to crew"><div class="barrow"><div role="status"><div class="t1">${esc(t1)}</div><div class="t2${S.sendMsg ? " yl" : ""}">${esc(t2)}</div></div><button class="lnk" data-act="sendcancel">Cancel</button></div>
+      <div class="pair"><button class="mini o" data-act="sendcustom">Customize</button>${main}</div></div>`;
+  }
   const lineTop = tabs ? "" : ' style="border-top:1px solid var(--line)"';
   const msg = at => S.pickMsg && (S.pickAt || "top") === at ? `<div class="info"${at === "top" && !tabs ? ' style="border-top:1px solid var(--line)"' : ""}>${esc(S.pickMsg)}</div>` : "";
   if (S.crew) {
@@ -711,7 +754,7 @@ function renderLoading() {
 function viewTabs() {
   const defs = [["items", "Items"], ["sheet", "Pull sheet"]]; if (S.model.hasDepts) defs.push(["dept", "Departments"]);
   if (S.view === "dept" && !S.model.hasDepts) S.view = "items";
-  return defs.map(([k, l]) => `<button class="tab" data-act="view" data-v="${k}"${S.view === k ? ' aria-current="true"' : ""}><span>${l}</span><i></i></button>`).join("");
+  return defs.map(([k, l]) => `<button class="tab" data-act="view" data-v="${k}" aria-pressed="${S.view === k}"><span>${l}</span><i></i></button>`).join("");
 }
 function itemsHtml(toks) {
   let list = S.model.items.filter(it => (!S.shortOnly || it.st === "bad" || it.st === "part" || it.st === "vend" || it.st === "misc") && toks.every(t => it.key1.includes(t) || it.key2.includes(t)));
@@ -832,7 +875,7 @@ function renderMissing() {
   }
   if (M.vendor.length) body += `<div class="sec">Sub-vendor gear not staged yet (${M.vendor.length})</div>` + M.vendor.map(x => lineRow(x, right(x))).join("");
   if (M.misc.length) body += `<div class="sec">Custom / misc lines not staged (${M.misc.length})</div>` + M.misc.map(x => lineRow(x, right(x))).join("");
-  const tab = (k, l) => `<button class="tab" data-act="mview" data-v="${k}"${(house ? "house" : "kit") === k ? ' aria-current="true"' : ""}><span>${l}</span><i></i></button>`;
+  const tab = (k, l) => `<button class="tab" data-act="mview" data-v="${k}" aria-pressed="${(house ? "house" : "kit") === k}"><span>${l}</span><i></i></button>`;
   return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
     <div class="head"><h1>${M.short.length}</h1><div class="sub">${M.short.length === 1 ? "line" : "lines"} of gear not staged \u00B7 ${pcs(M.short)} pcs \u00B7 ${house ? plural(M.avail.length, "item") : (placesTxt(M) ? "in " + placesTxt(M) : "")}</div></div>
     <div class="tabs txt" role="group" aria-label="Group by">${tab("house", "Warehouse")}${tab("kit", "By kit")}</div>
@@ -885,20 +928,23 @@ function renderChanges() {
 function renderLinks() {
   let orders = S.deal ? S.deal.orders.filter(o => !isDone(o)) : [];
   if (S.order && !orders.some(o => o.order === S.order)) orders = [{ order: S.order, description: (S.data && S.data.header && S.data.header.description) || "" }].concat(orders);
-  const short = d => new Date(d).toLocaleDateString([], { month: "numeric", day: "numeric" });
+  const short = mdy;
   const nl = S.newLink;
+  const days = `<div class="sec">How long it lasts</div><div class="tabs txt" role="group" aria-label="How long the link lasts" style="border-top:none">` +
+    [3, 7, 14, 30].map(d => `<button class="tab" data-act="days" data-d="${d}" aria-pressed="${S.linkDays === d}"><span>${d} days</span><i></i></button>`).join("") + `</div>`;
   return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
-    <div class="head"><h1 class="sm">Crew links</h1><div class="sub s">A link opens Pull Status for the orders you tick and nothing else: no dashboard, no other orders. It ends by itself after 14 days.</div></div>
-    ${S.linkMsg ? `<div class="info" style="border-top:1px solid var(--line)">${esc(S.linkMsg)}</div>` : ""}
-    ${nl ? `<div class="sec" style="border-top:1px solid var(--line)">New link for ${esc(nl.orders.join(", "))}</div><div style="height:12px"></div><div class="linkbox" id="linkText">${esc(nl.link)}</div>
+    <div class="head"><h1 class="sm">Crew links</h1><div class="sub s">A link opens Pull Status for the orders you tick and nothing else: no dashboard, no other orders. It ends by itself after ${S.linkDays} days.</div></div>
+    ${S.linkMsg ? `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(S.linkMsg)}</div>` : ""}
+    ${nl ? `<div class="sec" style="border-top:1px solid var(--line)">${nl.old ? "Link in use for" : "New link for"} ${esc(nl.orders.join(", "))}${nl.old ? " \u00B7 ends " + esc(short(nl.old)) : ""}</div><div style="height:12px"></div><div class="linkbox" id="linkText">${esc(nl.link)}</div>
       <div class="two"><button class="mini y" data-act="copylink">Copy link</button>${navigator.share ? `<button class="mini o" data-act="sharelink">Share</button>` : ""}</div>` : ""}
     <div class="list">
       <div class="sec"${nl ? "" : ` style="border-top:1px solid var(--line)"`}>Orders on a new link</div>
       ${orders.map(o => `<label class="row"><span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc(o.description || "")}</span></span><input type="checkbox" data-sel="${esc(o.order)}"${S.linkSel[o.order] ? " checked" : ""}></label>`).join("")}
+      ${days}
       <div class="sec">Links in use${S.links ? " (" + S.links.length + ")" : ""}</div>
       ${!S.links ? `<div class="none">Loading…</div>` : !S.links.length ? `<div class="none">None yet.</div>` : S.links.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.orders.join(", "))}</span><span class="mt">${esc([c.label, "ends " + short(c.expires), "code ends " + c.code.slice(-4)].filter(Boolean).join(" · "))}</span></span><button class="mini o" data-act="revoke" data-code="${esc(c.code)}">${S.revokeAsk === c.code ? "Tap again" : "Switch off"}</button></div>`).join("")}
     </div>
-    <div class="bar col"><button class="cta wide" data-act="makelink">Make a 14-day link ${IC.arrow}</button></div>`;
+    <div class="bar col"><button class="cta wide" data-act="makelink"${S.sending ? " disabled" : ""}>${S.sending ? "Making\u2026" : `Make a ${S.linkDays}-day link`} ${IC.arrow}</button></div>`;
 }
 
 const NEEDS_MODEL = { order: 1, item: 1, missing: 1, summary: 1, changes: 1, links: 1 };
@@ -908,11 +954,29 @@ function render() {
   setScreen(S.screen);
   if (S.screen === "order" && $("list") && $("q")) { paintOrder(); return; }     // keep the search box (and the keyboard) where it is
   const fn = { gate: renderGate, ended: renderEnded, pick: renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks }[S.screen];
-  const oi = $("ordInput"), typed = oi ? oi.value : "", inIt = !!oi && document.activeElement === oi;     // Orders redraws itself as the checks come in: keep what is being typed
+  const oi = $("ordInput"), typed = oi ? oi.value : "";     // Orders redraws itself as the checks come in: keep what is being typed
+  const fm = drawn === S.screen ? focusMark() : null;       // p2.7: and keep keyboard focus on the same control (a tick box, a tab, a button)
   app().innerHTML = fn ? fn() : "";
+  drawn = S.screen;
   if (S.screen === "order") paintOrder();
-  if (S.screen === "pick" && (typed || inIt)) { const n = $("ordInput"); if (n) { n.value = typed; if (inIt) n.focus(); } }
+  if (S.screen === "pick" && typed) { const n = $("ordInput"); if (n) n.value = typed; }
+  focusBack(fm);
 }
+// A screen is redrawn whole. Without this a keyboard or screen-reader user is thrown back to the top of the page after every tick.
+let drawn = "";
+function focusMark() {
+  const a = document.activeElement, root = app();
+  if (!a || !root || a === document.body || !root.contains(a)) return null;
+  return { id: a.id, tag: a.tagName, ds: Object.assign({}, a.dataset) };
+}
+function focusBack(m) {
+  if (!m) return;
+  let el = m.id ? $(m.id) : null;
+  const ks = Object.keys(m.ds);
+  if (!el && ks.length) el = [...app().querySelectorAll(m.tag)].find(e => ks.every(k => e.dataset[k] === m.ds[k])) || null;
+  if (el && el !== document.activeElement) { try { el.focus({ preventScroll: true }); } catch (e) {} }
+}
+const focusOn = sel => { const el = document.querySelector(sel); if (el) { try { el.focus({ preventScroll: true }); } catch (e) {} } };
 function go(screen, replace) {
   S.scroll[S.screen] = window.scrollY || 0;
   S.screen = screen;
@@ -946,11 +1010,11 @@ function copyMissing() {
 let qTimer = 0;
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
-  if (!el) return;
+  if (!el || el.disabled) return;                             // a waiting button ("Checking…", "Making…") does nothing however the click arrives
   const act = el.dataset.act;
   if (act === "pin") tryPin();
   else if (act === "open") openOrder(($("ordInput") || {}).value);
-  else if (act === "recent") openOrder(el.dataset.order);
+  else if (act === "recent") { S.sendAsk = false; openOrder(el.dataset.order); }
   else if (act === "orders") { S.pickMsg = ""; S.pickAt = "top"; go("pick"); checkAll(); }
   else if (act === "order") go("order");
   else if (act === "refresh") load(true);
@@ -962,11 +1026,17 @@ document.addEventListener("click", e => {
   else if (act === "missing") { S.copied = ""; go("missing"); }
   else if (act === "summary") go("summary");
   else if (act === "changes") go("changes");
-  else if (act === "wh") { S.wh = el.dataset.w || ""; store.set("pull_wh", { w: S.wh, at: Date.now() }); render(); }
-  else if (act === "viewset") { if (pickedNow.length) { const first = pickedNow[0]; saveSet(pickedNow); openOrder(first); } }
-  else if (act === "pickclear") { saveSet([]); render(); }
+  else if (act === "wh") { S.sendAsk = false; S.wh = el.dataset.w || ""; store.set("pull_wh", { w: S.wh, at: Date.now() }); render(); }
+  else if (act === "viewset") { if (pickedNow.length) { const first = pickedNow[0]; S.sendAsk = false; saveSet(pickedNow); openOrder(first); } }
+  else if (act === "pickclear") { S.sendAsk = false; saveSet([]); render(); }
+  else if (act === "sendask") { if (!S.crew && pickedNow.length) { S.sendAsk = true; S.sendMsg = ""; S.linkMsg = ""; S.links = null; S.linkDays = 14; render(); focusOn('.bar [data-act="sendcustom"]'); loadLinks(); } }
+  else if (act === "sendcancel") { S.sendAsk = false; S.sendMsg = ""; render(); focusOn('.bar [data-act="sendask"]'); }
+  else if (act === "sendmake") { if (S.sendAsk && pickedNow.length) makeLink(pickedNow.slice()); }
+  else if (act === "senduse") { const c = (S.links || []).find(x => x.code === el.dataset.code); if (c) { S.newLink = { code: c.code, link: WORKER + "/pull?c=" + c.code, orders: c.orders, old: c.expires }; S.linkSel = {}; c.orders.forEach(o => { S.linkSel[o] = true; }); S.sendAsk = false; S.linkMsg = ""; S.revokeAsk = ""; go("links"); } }
+  else if (act === "sendcustom") openLinks();
+  else if (act === "days") { S.linkDays = Number(el.dataset.d) || 14; render(); }
   else if (act === "setgo") { const i = S.set.indexOf(el.dataset.order), j = S.set.indexOf(S.order); if (i >= 0) switchOrder(el.dataset.order, i < j ? -1 : 1); }
-  else if (act === "links") { S.linkSel = {}; (S.screen === "pick" && pickedNow.length ? pickedNow : S.order ? [S.order] : []).forEach(o => { S.linkSel[o] = true; }); S.newLink = null; S.linkMsg = ""; S.revokeAsk = ""; S.links = null; go("links"); loadLinks(); }
+  else if (act === "links") openLinks();
   else if (act === "makelink") makeLink();
   else if (act === "revoke") revokeLink(el.dataset.code);
   else if (act === "copylink") { if (S.newLink) copyText(S.newLink.link, "Link copied.", m => { S.linkMsg = m; render(); }); }
@@ -983,11 +1053,13 @@ document.addEventListener("change", e => {
   else if (t.id === "everyLine") { S.everyLine = t.checked; render(); }
   else if (t.dataset && t.dataset.sel) { S.linkSel[t.dataset.sel] = t.checked; }
   else if (t.dataset && t.dataset.pick) {                     // the picked set is always part of what the list shows now: a tick drops any that are out of sight
+    S.sendAsk = false; S.sendMsg = "";                        // the question was about the batch as it was
     saveSet(S.set.filter(o => pickableNow.includes(o) && o !== t.dataset.pick).concat(t.checked ? [t.dataset.pick] : [])); render();
   }
 });
 document.addEventListener("keydown", e => {
   if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && S.screen === "order" && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) { stepOrder(e.key === "ArrowRight" ? 1 : -1); return; }
+  if (e.key === "Escape" && S.screen === "pick" && S.sendAsk) { S.sendAsk = false; S.sendMsg = ""; render(); focusOn('.bar [data-act="sendask"]'); return; }
   if (e.key !== "Enter") return;
   if (e.target.id === "pinInput") tryPin();
   else if (e.target.id === "ordInput") openOrder(e.target.value);
