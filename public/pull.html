@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2.4 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal) -->
+<!-- build: 2026-12-03 p2.5 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -86,8 +86,26 @@
   .mini { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 13px; font-weight: 500; white-space: nowrap; }
   .mini.o { border: 1.5px solid #FFFFFF; }
   .srch { padding: 0 20px 14px 20px; }
-  .srch input { width: 100%; height: 48px; padding: 0 18px; border-radius: 24px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 16px; -webkit-appearance: none; appearance: none; }
-  .srch input:focus { outline: none; border-color: var(--black); }
+  .srch input[type="search"] { width: 100%; height: 48px; padding: 0 18px; border-radius: 24px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 16px; -webkit-appearance: none; appearance: none; }
+  .srch input[type="search"]:focus { outline: none; border-color: var(--black); }
+  /* p2.5: the order screen's quieter head. The verdict and its second line are one button; refresh rides with the time; "short only" sits by the search. */
+  .statbtn { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 0 0 8px; }
+  .statbtn svg { width: 15px; height: 15px; }
+  .statbtn.spin svg { animation: spin 1s linear infinite; }
+  .headbtn { display: block; width: 100%; text-align: left; }
+  .headbtn .go { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-top: 2px; font-size: 15px; font-weight: 500; color: var(--fg); }
+  .headbtn .go span { overflow-wrap: anywhere; }
+  .head .headbtn + .sub { margin-top: 2px; }
+  .srch.two { display: flex; gap: 8px; }
+  .srch.two input[type="search"] { flex: 1; min-width: 0; }
+  .tog { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 48px; padding: 0 16px; border-radius: 24px; border: 1.5px solid #FFFFFF; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .tog input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .tog svg { display: none; }
+  .tog.on { background: #FFFFFF; color: var(--ink); }
+  .tog.on svg { display: block; }
+  .tog:focus-within { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .bar .t3 { font-size: 12px; font-weight: 500; color: var(--yellow); }
+  .bar .t3:empty { display: none; }
   .srch input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
   .bar { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; }
@@ -176,6 +194,11 @@ function shipTxt(h) {
   if (!m) return "";
   const now = new Date(), d = Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000), sd = (+m[2]) + "/" + (+m[3]);
   return d === 0 ? "Ships today \u00B7 " + sd : d === 1 ? "Ships tomorrow \u00B7 " + sd : d > 1 ? "Ships " + sd + " \u00B7 in " + d + " days" : "Ship date " + sd + " \u00B7 " + (d === -1 ? "yesterday" : -d + " days ago");
+}
+function shipFixShort(h) {
+  if (!shipFix(h)) return "";
+  const rw = /^(\d{4})-(\d{2})-(\d{2})/.exec(h.shipDate);
+  return `Update RentalWorks: it says ${+rw[2]}/${+rw[3]}`;
 }
 // For the PM only, never on a crew link: RentalWorks' own ship date on this order is out of step with Airtable's.
 function shipFix(h) {
@@ -356,7 +379,7 @@ async function load(fresh) {
   } catch (e) {
     if (e.auth) authFail();
     else if (order === S.order) {
-      if (!S.data) { S.screen = "pick"; S.pickMsg = e.message; }
+      if (!S.data) { S.screen = "pick"; S.pickMsg = e.message; S.pickAt = "top"; }
       else S.err = "Could not refresh: " + e.message;
     }
   } finally { S.loading = false; render(); }
@@ -399,8 +422,8 @@ function remember(order, desc) {
 }
 function openOrder(order) {
   order = String(order || "").trim();
-  if (!ORDER_RE.test(order)) { S.pickMsg = "Enter the order number, digits only."; S.screen = "pick"; render(); return; }
-  if (S.crew && S.crewInfo && !S.crewInfo.orders.includes(order)) { S.pickMsg = "This crew link does not cover order " + order + "."; S.screen = "pick"; render(); return; }
+  if (!ORDER_RE.test(order)) { S.pickMsg = "Enter the order number, digits only."; S.pickAt = "entry"; S.screen = "pick"; render(); return; }
+  if (S.crew && S.crewInfo && !S.crewInfo.orders.includes(order)) { S.pickMsg = "This crew link does not cover order " + order + "."; S.pickAt = "top"; S.screen = "pick"; render(); return; }
   const fromPick = S.screen === "pick";
   S.order = order; S.pickMsg = ""; S.err = ""; S.q = ""; S.itemKey = ""; S.scroll = {}; S.copied = ""; S.deptOpen = {}; S.missOpen = {};
   const df = store.get("pull_diff_" + order, null);
@@ -481,7 +504,7 @@ function placesTxt(M) {
   return bits.join(", ");
 }
 function houseTxt(M) { const n = M.house.none.length, l = M.house.some.length; return n || l ? [n ? n + " not in house" : "", l ? l + " low" : ""].filter(Boolean).join(", ") : "all in house"; }
-function missTxt(M) { return M.closed ? "Complete in RentalWorks: nothing to pull" : M.short.length ? `Not staged: ${pcs(M.short)} pcs \u00B7 ${houseTxt(M)}` : "Nothing waiting to be pulled"; }
+function missTxt(M) { return M.closed ? "Complete in RentalWorks: nothing to pull" : M.short.length ? `${pcs(M.short)} pcs to pull \u00B7 ${houseTxt(M)}` : "Nothing waiting to be pulled"; }
 
 // Where gear that is all there actually is: back in, out the door, or staged.
 const whereWord = x => x.o && x.in >= x.o ? "Returned" : x.o && x.out + x.in >= x.o ? "Out" : "Staged";
@@ -532,34 +555,47 @@ function verdictPill(o) {
   const w = verdictWord(v);
   return v.closed ? `<span class="pill w">${w}</span>` : v.short ? `<span class="pill y">${w}</span>` : v.wait ? `<span class="pill w">${w}</span>` : `<span class="pill k">${IC.check}${w}</span>`;
 }
+// A show's orders all start with the show's name. On a list headed by that name, say only what is different about each.
+function shortDesc(d) {
+  const show = String((S.deal && S.deal.deal) || "").replace(/\s*#\s*$/, "").trim(); d = String(d || "");
+  if (!show) return d;
+  const i = d.toLowerCase().indexOf(show.toLowerCase());
+  const rest = i < 0 ? d : (d.slice(0, i) + d.slice(i + show.length)).replace(/\s+/g, " ").replace(/^[\s\-\u2013:]+/, "").trim();
+  return rest || d;
+}
 function renderPick() {
   const done = isDone;
   let rec = store.get("pull_recent", []); if (!Array.isArray(rec)) rec = [];
   const verd = store.get("pull_verdicts", {});
-  const orow = o => `<button class="row" data-act="recent" data-order="${esc(o.order)}"><span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc([o.description || o.desc || (verd[o.order] && verd[o.order].desc) || "", o.status && !done(o) ? "" : o.status].filter(Boolean).join(" · "))}</span></span>${verdictPill(o.order)}</button>`;
+  const orow = o => `<button class="row" data-act="recent" data-order="${esc(o.order)}"><span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc([shortDesc(o.description || o.desc || (verd[o.order] && verd[o.order].desc) || ""), o.status && !done(o) ? "" : o.status].filter(Boolean).join(" \u00B7 "))}</span></span>${verdictPill(o.order)}</button>`;
   let show = "", shown = new Set();
-  const mine = dealOrders();
+  const mine = dealOrders().slice().sort((a, b) => Number(a.order) - Number(b.order));     // oldest first: the show's main order leads, the adds follow
+  const showName = mine.length ? (S.deal.deal || "").replace(/\s*#\s*$/, "") : "";
   if (mine.length) {
     const open = mine.filter(o => !done(o)), closed = mine.filter(done);
     mine.forEach(o => shown.add(o.order));
-    show = `<div class="sec" style="border-top:1px solid var(--line)">This show: ${esc((S.deal.deal || "").replace(/\s*#\s*$/, ""))}${S.checking ? " · checking…" : ""}</div>` + open.map(orow).join("") +
+    show = open.map(orow).join("") +
       (closed.length ? `<button class="fold" data-act="showdone" aria-expanded="${S.showDone}"><span>${plural(closed.length, "completed order")}</span>${IC.down}</button>${S.showDone ? closed.map(orow).join("") : ""}` : "");
   }
+  const msg = at => S.pickMsg && (S.pickAt || "top") === at ? `<div class="info"${at === "top" ? ' style="border-top:1px solid var(--line)"' : ""}>${esc(S.pickMsg)}</div>` : "";
   if (S.crew) {
     const rest = ((S.crewInfo && S.crewInfo.orders) || []).filter(o => !shown.has(o)).map(o => ({ order: o }));
     return `<div class="top"><span class="back"><span>Crew view</span></span></div>
-      <div class="head"><h1>Pull</h1><div class="sub">${esc((S.crewInfo && S.crewInfo.label) || "Pick an order")}</div></div>
+      <div class="head"><h1>Orders</h1><div class="sub">${esc(showName || (S.crewInfo && S.crewInfo.label) || "Pick an order")}${S.checking ? " \u00B7 checking\u2026" : ""}</div></div>
       ${S.pickMsg ? `<div class="info" style="border-top:1px solid var(--line)">${esc(S.pickMsg)}</div>` : ""}
-      <div class="list">${show}${rest.length ? `<div class="sec" style="border-top:1px solid var(--line)">Orders on this link</div>` + rest.map(orow).join("") : ""}</div>`;
+      <div class="list" style="border-top:1px solid var(--line)">${show}${rest.length ? (show ? `<div class="sec">Also on this link</div>` : "") + rest.map(orow).join("") : ""}</div>`;
   }
   const recent = rec.filter(r => !shown.has(r.order));
-  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a>${S.model ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
-    <div class="head"><h1>Pull</h1><div class="sub">Pick a RentalWorks order</div></div>
-    <div class="ordf"><label class="f">Order number<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
-      <button class="cta wide" data-act="open">Open order ${IC.arrow}</button></div>
-    ${S.pickMsg ? `<div class="info" style="border-top:1px solid var(--line)">${esc(S.pickMsg)}</div>` : ""}
-    <div class="list">${show}${recent.length ? `<div class="sec" style="border-top:1px solid var(--line)">Recent</div>` + recent.map(orow).join("") : ""}
-      ${S.model ? `<button class="linkrow" data-act="links" style="border-top:1px solid var(--line)"><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}</div>`;
+  const entry = `<div class="ordf"${show || recent.length ? ' style="padding-top:16px"' : ""}><label class="f">${show || recent.length ? "Another order number" : "Order number"}<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
+      ${msg("entry")}<button class="cta wide" data-act="open">Open order ${IC.arrow}</button></div>`;
+  const lists = show || recent.length;
+  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a>${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
+    <div class="head"><h1>Orders</h1><div class="sub">${esc(showName || "Pick a RentalWorks order")}${S.checking ? " \u00B7 checking\u2026" : ""}</div></div>
+    ${msg("top")}
+    ${lists ? "" : entry}
+    <div class="list"${lists ? ' style="border-top:1px solid var(--line)"' : ""}>${show}${recent.length ? `<div class="sec">${show ? "Other recent orders" : "Recent"}</div>` + recent.map(orow).join("") : ""}
+      ${S.model ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
+      ${lists ? entry : ""}</div>`;
 }
 function renderLoading() {
   return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button></div>
@@ -610,34 +646,35 @@ function listHtml() {
   return html || `<div class="none">${toks.length ? "Nothing on this order matches that. Try fewer or different words." : S.shortOnly ? (S.model.closed ? "RentalWorks marks this order complete. There is nothing to pull." : "Nothing is waiting. Every real line is staged or out.") : "Nothing here."}</div>`;
 }
 function renderOrder() {
-  return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button><span class="stat" id="stat"></span></div>
-    <div class="headrow"><div class="head"><h1 id="verdict"></h1><div class="sub s" id="vsub"></div></div>
-      <button class="rnd" id="refBtn" data-act="refresh" aria-label="Read again from RentalWorks">${IC.refresh}</button></div>
-    <div id="rem"></div>
+  // p2.5, after watching it on Iq's phone: nine rows stood between the verdict and the first line of gear. Now the verdict itself
+  // opens "not staged" (its second line says how much and whether the warehouse has it), refresh sits with the time it refreshes,
+  // "short only" sits beside the search it narrows, and the PM's ship-date reminder sits beside the ship date in the bottom bar.
+  return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button>
+      <button class="statbtn" id="refBtn" data-act="refresh" aria-label="Read again from RentalWorks"><span class="stat" id="stat"></span>${IC.refresh}</button></div>
+    <div class="head"><button class="headbtn" data-act="missing"><h1 id="verdict"></h1><span class="go"><span id="miss"></span>${IC.arrow}</span></button>
+      <div class="sub s" id="vsub"></div></div>
     <div id="chg"></div>
-    <div class="srch"><input id="q" type="search" placeholder="Search gear: true1 25, qsc yoke, audio" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}"></div>
+    <div class="srch two"><input id="q" type="search" placeholder="Search gear" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}">
+      <label class="tog${S.shortOnly ? " on" : ""}" id="sotog"><input type="checkbox" id="shortOnly"${S.shortOnly ? " checked" : ""}>${IC.check}<span id="sotxt">Short only</span></label></div>
     <div class="tabs txt" role="group" aria-label="View" id="vtabs"></div>
-    <label class="chk"><input type="checkbox" id="shortOnly"${S.shortOnly ? " checked" : ""}><span id="sotxt"></span></label>
-    <button class="linkrow" data-act="missing"><span id="miss"></span>${IC.arrow}</button>
     <div id="err"></div>
     <div class="list" id="list"></div>
-    <div class="bar"><div><div class="t1" id="bart1"></div><div class="t2" id="bart2"></div></div><button class="cta" data-act="summary">Summary ${IC.arrow}</button></div>`;
+    <div class="bar"><div><div class="t1" id="bart1"></div><div class="t2" id="bart2"></div><div class="t3" id="rem"></div></div><button class="cta" data-act="summary">Summary ${IC.arrow}</button></div>`;
 }
 function paintOrder() {
   if (S.screen !== "order" || !$("list") || !S.model) return;
   const M = S.model, T = M.tot, h = S.data.header || {}, wait = M.vendor.length + M.misc.length;
   $("verdict").textContent = verdictWord(verdictOf(M, S.data));
   $("vsub").textContent = `${S.order} · ${h.description || ""}`;
-  $("chg").innerHTML = S.diff ? `<button class="linkrow" data-act="changes" style="border-top:1px solid var(--line)"><span>Moved ${esc(when(S.diff.from))} to ${esc(when(S.diff.to))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button><div style="height:14px"></div>` : "";
+  $("chg").innerHTML = S.diff ? `<button class="linkrow" data-act="changes" style="border-top:1px solid var(--line);margin-bottom:14px"><span>Since ${esc(when(S.diff.from))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button>` : "";
   $("vtabs").innerHTML = viewTabs();
-  $("sotxt").textContent = M.closed ? "Only what is not staged (nothing to track)" : `Only what is not staged (${plural(M.short.length + wait, "line")})`;
+  $("sotog").classList.toggle("on", !!S.shortOnly); $("sotog").hidden = !!M.closed;
   $("miss").textContent = missTxt(M);
   $("err").innerHTML = S.err ? `<div class="info">${esc(S.err)} Showing the last copy.</div>` : "";
   $("list").innerHTML = listHtml();
   $("bart1").textContent = M.closed ? "Complete in RentalWorks" : `${T.done.toLocaleString()} of ${T.o.toLocaleString()} ${T.out + T.in ? "staged or out" : "staged"} \u00B7 ${T.o ? Math.floor(T.done / T.o * 100) : 0}%`;
   $("bart2").textContent = M.closed ? "no staged or out counts to follow" : (shipTxt(h) || "kit headers not counted");
-  const fix = shipFix(h);
-  $("rem").innerHTML = fix ? `<div class="info" style="border-top:1px solid var(--line)">${esc(fix)}</div>` : "";
+  $("rem").textContent = shipFixShort(h);
   paintStat();
 }
 
@@ -805,7 +842,7 @@ document.addEventListener("click", e => {
   if (act === "pin") tryPin();
   else if (act === "open") openOrder(($("ordInput") || {}).value);
   else if (act === "recent") openOrder(el.dataset.order);
-  else if (act === "orders") { S.pickMsg = ""; go("pick"); checkAll(); }
+  else if (act === "orders") { S.pickMsg = ""; S.pickAt = "top"; go("pick"); checkAll(); }
   else if (act === "order") go("order");
   else if (act === "refresh") load(true);
   else if (act === "view") { S.view = el.dataset.v; paintOrder(); }
@@ -865,7 +902,7 @@ async function boot() {
       const kept = store.get("pull_crew_info", null), okKept = kept && kept.code === S.crew && kept.info && Array.isArray(kept.info.orders) && (!e.status || e.status >= 500);
       if (okKept && new Date(kept.info.expires).getTime() < Date.now()) { authFail(); render(); return; }
       if (okKept) S.crewInfo = kept.info;
-      else { S.crewInfo = null; S.screen = "pick"; S.pickMsg = "Could not check the crew link: " + e.message; render(); return; }
+      else { S.crewInfo = null; S.screen = "pick"; S.pickMsg = "Could not check the crew link: " + e.message; S.pickAt = "top"; render(); return; }
     }
     const mine = S.crewInfo.orders || [], last = store.raw("pull_order");
     const order = mine.includes(fromUrl) ? fromUrl : mine.includes(last) ? last : mine.length === 1 ? mine[0] : "";
