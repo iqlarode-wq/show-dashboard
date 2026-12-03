@@ -7,6 +7,7 @@
 //                  If DASH_PIN is not set, requests are allowed (pre-migration mode).
 // KV Namespaces: TEMP_FILES (temporary file upload storage), DASH_NOTES (Granola notes, Radar analyst catches, flag state, time tracking drafts tt_<eventId>)
 // Secrets: AIRTABLE_PAT, DASH_PIN, INFODOC_FLOW_URL (r14, the Power Automate URL the InfoDoc button posts to), optional INFODOC_FROM
+//          RW_USER, RW_PASSWORD (r17, the RentalWorks sign-in the read-only /rw/status route uses; without them only that route answers 503)
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -253,6 +254,143 @@ async function infodocSend(env, eventId, recordId, test) {
   return { ok: true, test: false, to, cc, subject, flowStatus: r.status, sentAt: new Date().toISOString() };
 }
 
+// ═══ RentalWorks order status (r17, 2026-12-02) — READ ONLY ═══
+// GET /rw/status?order=<order number>&key=<PIN>   → the order's Order Status grid as compact JSON, for the /pull page.
+// The worker signs in to RentalWorks itself with the RW_USER / RW_PASSWORD secrets (the page never sees them),
+// looks the order up by number, and reads the same three things the Order Status screen reads:
+//   POST /api/v1/orderstatus/validateorder/browse   (order number → OrderId)
+//   GET  /api/v1/orderstatus/headerdetail/<OrderId> (description, status, dates)
+//   POST /api/v1/orderstatussummary/browse          (one row per line: ordered / staged / out)
+// "browse" is RentalWorks' name for a read; nothing here creates, edits or deletes anything in RentalWorks.
+// Self-contained on purpose: no other route calls this code and it calls no other route's code. If the secrets
+// are missing or RentalWorks refuses, this route answers with a JSON error and everything else is unaffected.
+// To remove it: delete this block and the '/rw/status' route below, and the two secrets.
+const RW_ORIGIN = 'https://fuse.rentalworks.cloud';
+const RW_CLIENT_VERSION = '2026.1.012';   // what the RentalWorks web app sent on 2026-12-02; proven with this value
+const RW_TOKEN_TTL_MS = 4 * 60 * 1000;    // sign in again after 4 minutes (their tokens are stamped for 5)
+const RW_CACHE_MS = 45 * 1000;            // repeat opens inside 45 s reuse the last answer
+const RW_TIMEOUT_MS = 20000;
+let rwToken = null;                       // { value, at } — memory of this worker instance only, never stored
+const rwAnswers = new Map();              // order number → { at, body }
+
+function rwFail(msg, status) { const e = new Error(msg); e.rwStatus = status || 502; return e; }
+
+async function rwFetch(path, init) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), RW_TIMEOUT_MS);
+  try { return await fetch(RW_ORIGIN + path, Object.assign({ signal: ctl.signal }, init)); }
+  catch (e) { throw rwFail('RentalWorks did not answer' + (e && e.name === 'AbortError' ? ' in time' : '') + '.', 504); }
+  finally { clearTimeout(timer); }
+}
+
+async function rwLogin(env) {
+  if (!env.RW_USER || !env.RW_PASSWORD) throw rwFail('RentalWorks sign-in is not set up on the worker (RW_USER and RW_PASSWORD secrets).', 503);
+  const r = await rwFetch('/api/v1/jwt', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({ UserName: env.RW_USER, Password: env.RW_PASSWORD })
+  });
+  let j = null; try { j = await r.json(); } catch (e) { j = null; }
+  if (!r.ok || !j || !j.access_token) {
+    const why = (j && j.resetpassword) ? 'RentalWorks wants the password reset' : String((j && j.statusmessage) || ('HTTP ' + r.status)).slice(0, 160);
+    throw rwFail('RentalWorks refused the sign-in: ' + why, 502);
+  }
+  rwToken = { value: String(j.access_token), at: Date.now() };
+  return rwToken.value;
+}
+
+// One authenticated read. A refused token is dropped and the call is tried once more with a fresh sign-in.
+async function rwApi(env, path, body) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = (rwToken && Date.now() - rwToken.at < RW_TOKEN_TTL_MS) ? rwToken.value : await rwLogin(env);
+    const r = await rwFetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Bearer ' + token, 'X-Requested-With': 'XMLHttpRequest' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (r.status === 401 || r.status === 403) {
+      rwToken = null;
+      if (attempt === 0) continue;
+      throw rwFail('RentalWorks refused the request (HTTP ' + r.status + ') even after signing in again.', 502);
+    }
+    if (!r.ok) throw rwFail('RentalWorks answered HTTP ' + r.status + '.', 502);
+    try { return await r.json(); } catch (e) { throw rwFail('RentalWorks sent something unreadable.', 502); }
+  }
+}
+
+const rwBrowse = (module, extra) => Object.assign({
+  module, options: {}, orderby: '', orderbydirection: '', top: '0', pageno: '1', pagesize: '0',
+  searchfieldoperators: [], searchfields: [], searchfieldvalues: [], searchfieldtypes: [], searchseparators: [],
+  searchcondition: [], searchconjunctions: [], searchgroupings: [], totalfields: [],
+  uniqueids: {}, boundids: {}, filterfields: {}, miscfields: {}, activeview: '', fields: [],
+  timezoneOffset: '-6', Locale: '', clientVersion: RW_CLIENT_VERSION
+}, extra);
+
+// RentalWorks answers a browse with Columns [{DataField}] and Rows [[...]]. Map field name → position.
+function rwIndex(j) {
+  const ix = {};
+  ((j && j.Columns) || []).forEach((c, i) => { if (c && c.DataField) ix[c.DataField] = i; });
+  return ix;
+}
+
+const RW_ROW_COLS = ['icode', 'description', 'ordered', 'staged', 'out', 'in', 'notYetStaged', 'itemClass', 'recType', 'level', 'vendor', 'subQty', 'inHouse'];
+
+async function rwOrderStatus(env, orderNo) {
+  const v = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
+    pagesize: '5', searchfieldoperators: ['='], searchfields: ['OrderNumber'], searchfieldvalues: [orderNo], searchfieldtypes: ['text']
+  }));
+  const vi = rwIndex(v);
+  const hit = ((v && v.Rows) || []).find(r => String(r[vi.OrderNumber]) === orderNo);
+  if (!hit) throw rwFail('RentalWorks has no order ' + orderNo + ' that this sign-in can see.', 404);
+  const orderId = String(hit[vi.OrderId] || '');
+  if (!/^[A-Za-z0-9]{4,24}$/.test(orderId)) throw rwFail('RentalWorks returned an order id in a shape this worker does not know.', 502);
+
+  const [head, grid] = await Promise.all([
+    rwApi(env, '/api/v1/orderstatus/headerdetail/' + orderId),
+    rwApi(env, '/api/v1/orderstatussummary/browse', rwBrowse('OrderStatusSummaryGrid', {
+      orderby: 'OrderBy asc', miscfields: { OrderId: { datafield: 'OrderId', value: orderId } },
+      uniqueids: { OrderId: orderId }, filterfields: { Status: 'ALL' }
+    }))
+  ]);
+
+  const gi = rwIndex(grid);
+  const missing = ['ICode', 'Description', 'QuantityOrdered', 'StagedQuantity', 'OutQuantity', 'NotYetStagedQuantity', 'ItemClass', 'NestingLevel'].filter(f => !(f in gi));
+  if (missing.length || !Array.isArray(grid.Rows)) throw rwFail('RentalWorks changed its Order Status columns (missing: ' + (missing.join(', ') || 'rows') + '). The worker needs an update.', 502);
+  const num = (r, f) => (f in gi) ? (Number(r[gi[f]]) || 0) : 0;
+  const str = (r, f) => (f in gi && r[gi[f]] != null) ? String(r[gi[f]]).trim() : '';
+  const rows = grid.Rows.map(r => [
+    str(r, 'ICode'), str(r, 'Description'), num(r, 'QuantityOrdered'), num(r, 'StagedQuantity'), num(r, 'OutQuantity'), num(r, 'InQuantity'),
+    num(r, 'NotYetStagedQuantity'), str(r, 'ItemClass'), str(r, 'RecType'), num(r, 'NestingLevel'), str(r, 'Vendor'), num(r, 'SubQuantity'), num(r, 'WarehouseInQuantity')
+  ]);
+  const h = head || {}, hs = k => (h[k] == null ? '' : String(h[k]));
+  return {
+    ok: true, order: orderNo, fetchedAt: new Date().toISOString(),
+    header: {
+      description: hs('Description'), status: hs('Status'), deal: hs('Deal'), warehouse: hs('Warehouse'),
+      pickDate: hs('PickDate'), pickTime: hs('PickTime'), startDate: hs('EstimatedStartDate'), startTime: hs('EstimatedStartTime'),
+      stopDate: hs('EstimatedStopDate'), stopTime: hs('EstimatedStopTime'), shipDate: hs('ShipDate')
+    },
+    cols: RW_ROW_COLS, rows, serverVersion: String(grid.ServerVersion || '')
+  };
+}
+
+async function handleRwStatus(request, url, env, cors) {
+  const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  try {
+    if (request.method !== 'GET') return json({ ok: false, error: 'Method not allowed' }, 405);
+    if (!env.DASH_PIN) return json({ ok: false, error: 'This route needs the dashboard PIN to be set on the worker.' }, 503);
+    const order = (url.searchParams.get('order') || '').trim();
+    if (!/^\d{4,8}$/.test(order)) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
+    const saved = rwAnswers.get(order);
+    if (saved && url.searchParams.get('fresh') !== '1' && Date.now() - saved.at < RW_CACHE_MS) return json(Object.assign({}, saved.body, { cached: true }));
+    const body = await rwOrderStatus(env, order);
+    rwAnswers.set(order, { at: Date.now(), body });
+    while (rwAnswers.size > 20) rwAnswers.delete(rwAnswers.keys().next().value);
+    return json(body);
+  } catch (e) {
+    return json({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, (e && e.rwStatus) || 500);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
@@ -274,6 +412,11 @@ export default {
       // ═══ Everything else requires the PIN ═══
       if (!pinOk(url, env)) {
         return unauthorized(cors);
+      }
+
+      // ═══ RentalWorks order status (r17) — read-only; used only by the /pull page. See the block above `export default`. ═══
+      if (url.pathname === '/rw/status') {
+        return await handleRwStatus(request, url, env, cors);
       }
 
       // ═══ Upload route ═══

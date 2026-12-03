@@ -62,7 +62,7 @@ Radar is the home view (first row of the list; `selectedId === "radar"`). It is 
 
 Each show has a "My tasks" panel (lazy-loaded). Tapping a circle sets Task Status to one of `Not Started | In Process | Done | Not Needed`; "Mark all done" on a group takes two taps. These are Iq's own taps and PATCH the Tasks table through the worker, same path as PM Notes. Claude never calls these writes.
 
-## Look, font and offline copy (r16 / t1.4, 2026-11-15 — built, waiting for a push)
+## Look, font and offline copy (r16 / t1.4, live 2026-11-15)
 
 - The dashboard is restyled to match Show Hours: black ground, DM Sans, pill buttons. Colour roles: yellow = main action, coral = needs you, lilac = on watch (`--amber` holds it), orange = Hours / links / new. The theme is the `:root` block plus the "r16 theme" block at the end of the stylesheet.
 - `fonts/dm-sans-latin-wght-normal.woff2` is served by the worker for both pages. `_headers` sets its cache lifetime.
@@ -102,3 +102,7 @@ The AV Binder entry in a show's links strip has a pencil (or reads "Add AV Binde
 ## InfoDoc send (r14, 2026-10-13)
 
 Show page → InfoDoc row: live checklist (AV Binder, files, InfoDoc link, crew emails, no Empty/Pencilled), Prepare (worker creates the Send Infodoc Email record, Airtable's own automation composes it), preview, Send (two taps) or Send a test to me. Worker routes `/infodoc/status|prepare|send`. r14.1 (2026-10-30): `shapeRecipients()` in worker.js enforces Iq's rule — never on To, exactly once on CC — in both preview and send. Needs the `INFODOC_FLOW_URL` secret: `npx wrangler secret put INFODOC_FLOW_URL < .secrets/infodoc-flow-url.txt` (`.secrets/` is git-ignored). Tests: `test-harness/infodoc_worker_test.mjs` and `r14_test.mjs`.
+
+## RentalWorks order status (r17 step 1, built 2026-12-03, waiting for a push)
+
+`worker.js` has one more route: `GET /rw/status?order=<order number>` (PIN as usual). Read-only. It signs in to RentalWorks with the `RW_USER` and `RW_PASSWORD` secrets and returns the order's Order Status grid as JSON. Nothing else in the worker or the pages uses it yet; without the secrets it answers 503 and everything else behaves as before. Set the secrets from this folder: `npx wrangler secret put RW_USER`, then `npx wrangler secret put RW_PASSWORD`. To remove: delete the block marked "RentalWorks order status (r17)" and the `/rw/status` route in `worker.js` (or `cp worker.js.bak-2026-12-03-r16 worker.js`), and delete the two secrets. The phone page (`pull.html`, `/pull`) is not built until the route is proven live. Test: `test-harness/rw_worker_test.mjs`. Details: `CHANGELOG.md` r17.
