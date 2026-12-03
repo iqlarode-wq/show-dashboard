@@ -13,7 +13,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-11-15 r16 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
+<!-- build: 2026-12-03 r20 (r16 plus the way into Pull Status: a Pull pill in the top bar, and a Pull status link on each show that has a quote number. On a phone the two top-bar pills lose their arrows so the bar still fits. Nothing else changed.) -->
+<!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
      Everything else is a closed row with a one-line summary; opening it is the reader's choice,
@@ -84,8 +85,8 @@
   #updated.stale { color: var(--amber); }
   #refreshBtn { background: none; border: none; color: var(--dim); border-radius: 8px; min-width: 40px; min-height: 36px; font-size: 16px; cursor: pointer; }
   #refreshBtn:hover { color: var(--text); background: var(--panel2); }
-  #hoursBtn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--accent); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-  #hoursBtn:hover { background: var(--panel2); }
+  #hoursBtn, #pullBtn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--accent); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  #hoursBtn:hover, #pullBtn:hover { background: var(--panel2); }
   #main { display: flex; flex: 1; min-height: 0; }
 
   /* ── Sidebar: one calm line per show ── */
@@ -453,10 +454,11 @@
      headline, pill buttons (yellow for the one main action), hairlines instead of boxes. Colours come from :root. */
   @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 100 1000; font-display: swap; src: url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2"); }
   #topbar h1 { color: var(--text); }
-  #hoursBtn { gap: 8px; min-height: 34px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; }
-  #hoursBtn:hover { background: #FF7A33; }
-  #updated { order: 1; } #hoursBtn { order: 2; } #refreshBtn { order: 3; }
-  #hoursBtn::after, .btn.pri[data-go]::after, .links a.hrs::after { content: ""; width: 20px; height: 10px; flex: none; background: currentColor;
+  #hoursBtn, #pullBtn { gap: 8px; min-height: 34px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; }
+  #hoursBtn:hover, #pullBtn:hover { background: #FF7A33; }
+  #updated { order: 1; } #pullBtn { order: 2; } #hoursBtn { order: 2; } #refreshBtn { order: 3; }
+  #topbar #pullBtn { margin-right: -6px; }   /* r20: the two pills sit as a pair */
+  #hoursBtn::after, #pullBtn::after, .btn.pri[data-go]::after, .links a.hrs::after { content: ""; width: 20px; height: 10px; flex: none; background: currentColor;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat; }
   .nav .cnt { background: var(--red); color: var(--ink); }
@@ -499,7 +501,8 @@
     .btn { min-height: 44px; }
     .links a, .links button { min-height: 44px; }
     .links .lk a, .links .lk .ed { min-height: 41px; }
-    #hoursBtn { min-height: 38px; }
+    #hoursBtn, #pullBtn { min-height: 38px; }
+    #hoursBtn::after, #pullBtn::after { display: none; }   /* r20: two pills on a phone-width bar; without the arrows the refresh button still fits */
   }
 </style>
 </head>
@@ -516,6 +519,7 @@
   <div id="topbar">
     <h1>SHOW OPS</h1>
     <div id="topStats"></div>
+    <a id="pullBtn" href="/pull">Pull</a>
     <a id="hoursBtn" href="/time">Hours</a>
     <span id="updated"></span>
     <button id="refreshBtn" aria-label="Refresh">↻</button>
@@ -1300,6 +1304,7 @@ function renderDetail() {
         ? `<span class="lk"><a href="${esc(s.links["AV Binder"])}" target="_blank" rel="noopener">AV Binder <span class="arr">↗</span></a><button class="ed" id="avbEdit" aria-label="Change AV Binder link" title="Change link">${ic("edit")}</button></span>`
         : `<button class="add" id="avbEdit">${ic("edit")} Add AV Binder link</button>`)
     + `<a class="hrs" href="${WORKER}/time?show=${s.id}">Hours</a>`
+    + (/^\d{4,8}$/.test(s.quote || "") ? `<a class="hrs" href="${WORKER}/pull?order=${s.quote}">Pull status</a>` : "")   // r20: this show's RentalWorks order on the Pull Status page
     + `<a href="https://airtable.com/${BASE}/${EVENTS_TBL}/${s.id}" target="_blank" rel="noopener">Airtable <span class="arr">↗</span></a>`
     + `<button id="icsBtn">${ic("cal")} Add to calendar</button>`;
   const avbForm = `<form id="avbForm" class="avbform" hidden autocomplete="off"><input id="avbUrl" type="text" inputmode="url" spellcheck="false" placeholder="Paste the AV Binder link (https://…)" value="${esc(s.links["AV Binder"] || "")}"><button class="btn" type="submit" id="avbSave">Save to Airtable</button><button class="btn ghost" type="button" id="avbCancel">Cancel</button><span class="msg" id="avbMsg"></span></form>`;
