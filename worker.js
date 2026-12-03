@@ -8,6 +8,8 @@
 // KV Namespaces: TEMP_FILES (temporary file upload storage), DASH_NOTES (Granola notes, Radar analyst catches, flag state, time tracking drafts tt_<eventId>)
 // Secrets: AIRTABLE_PAT, DASH_PIN, INFODOC_FLOW_URL (r14, the Power Automate URL the InfoDoc button posts to), optional INFODOC_FROM
 //          RW_USER, RW_PASSWORD (r17, the RentalWorks sign-in the read-only /rw/status route uses; without them only that route answers 503)
+// r18: /rw/deal (the other orders on the same RentalWorks deal), /rw/crew (make and switch off crew links; kept in KV DASH_NOTES key rw_crew),
+//      and crew links themselves: /rw/status, /rw/deal and /rw/crew/me with ?crew=<code> answer WITHOUT the PIN, for that code's orders only.
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -332,24 +334,48 @@ function rwIndex(j) {
   return ix;
 }
 
-const RW_ROW_COLS = ['icode', 'description', 'ordered', 'staged', 'out', 'in', 'notYetStaged', 'itemClass', 'recType', 'level', 'vendor', 'subQty', 'inHouse'];
+const RW_ROW_COLS = ['icode', 'description', 'ordered', 'staged', 'out', 'in', 'notYetStaged', 'itemClass', 'recType', 'level', 'vendor', 'subQty', 'inHouse', 'type', 'category'];
 
-async function rwOrderStatus(env, orderNo) {
+// r18: RentalWorks' own department names (Inventory Type: LED, Lighting, Audio ...) and category names, by id.
+// A nicety for the crew view: if these reads fail the order still answers, with the names left blank.
+const RW_NAMES_MS = 12 * 60 * 60 * 1000;
+let rwNamesCache = null;                  // { at, types, cats }
+async function rwNames(env) {
+  if (rwNamesCache && Date.now() - rwNamesCache.at < RW_NAMES_MS) return rwNamesCache;
+  try {
+    const [t, c] = await Promise.all([
+      rwApi(env, '/api/v1/inventorytype/browse', rwBrowse('inventorytype')),
+      rwApi(env, '/api/v1/category/browse', rwBrowse('category'))
+    ]);
+    const map = (j, idf, nf) => { const ix = rwIndex(j), m = {}; if (idf in ix && nf in ix) for (const r of ((j && j.Rows) || [])) if (r[ix[idf]] != null) m[String(r[ix[idf]])] = String(r[ix[nf]] == null ? '' : r[ix[nf]]).trim(); return m; };
+    rwNamesCache = { at: Date.now(), types: map(t, 'InventoryTypeId', 'InventoryType'), cats: map(c, 'CategoryId', 'Category') };
+    return rwNamesCache;
+  } catch (e) { return { types: {}, cats: {} }; }
+}
+
+// Order number → the row RentalWorks returns for it (exact match only).
+async function rwFindOrder(env, orderNo) {
   const v = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
     pagesize: '5', searchfieldoperators: ['='], searchfields: ['OrderNumber'], searchfieldvalues: [orderNo], searchfieldtypes: ['text']
   }));
   const vi = rwIndex(v);
   const hit = ((v && v.Rows) || []).find(r => String(r[vi.OrderNumber]) === orderNo);
   if (!hit) throw rwFail('RentalWorks has no order ' + orderNo + ' that this sign-in can see.', 404);
+  return { vi, hit };
+}
+
+async function rwOrderStatus(env, orderNo) {
+  const { vi, hit } = await rwFindOrder(env, orderNo);
   const orderId = String(hit[vi.OrderId] || '');
   if (!/^[A-Za-z0-9]{4,24}$/.test(orderId)) throw rwFail('RentalWorks returned an order id in a shape this worker does not know.', 502);
 
-  const [head, grid] = await Promise.all([
+  const [head, grid, names] = await Promise.all([
     rwApi(env, '/api/v1/orderstatus/headerdetail/' + orderId),
     rwApi(env, '/api/v1/orderstatussummary/browse', rwBrowse('OrderStatusSummaryGrid', {
       orderby: 'OrderBy asc', miscfields: { OrderId: { datafield: 'OrderId', value: orderId } },
       uniqueids: { OrderId: orderId }, filterfields: { Status: 'ALL' }
-    }))
+    })),
+    rwNames(env)
   ]);
 
   const gi = rwIndex(grid);
@@ -359,7 +385,8 @@ async function rwOrderStatus(env, orderNo) {
   const str = (r, f) => (f in gi && r[gi[f]] != null) ? String(r[gi[f]]).trim() : '';
   const rows = grid.Rows.map(r => [
     str(r, 'ICode'), str(r, 'Description'), num(r, 'QuantityOrdered'), num(r, 'StagedQuantity'), num(r, 'OutQuantity'), num(r, 'InQuantity'),
-    num(r, 'NotYetStagedQuantity'), str(r, 'ItemClass'), str(r, 'RecType'), num(r, 'NestingLevel'), str(r, 'Vendor'), num(r, 'SubQuantity'), num(r, 'WarehouseInQuantity')
+    num(r, 'NotYetStagedQuantity'), str(r, 'ItemClass'), str(r, 'RecType'), num(r, 'NestingLevel'), str(r, 'Vendor'), num(r, 'SubQuantity'), num(r, 'WarehouseInQuantity'),
+    names.types[str(r, 'InventoryTypeId')] || '', names.cats[str(r, 'CategoryId')] || ''
   ]);
   const h = head || {}, hs = k => (h[k] == null ? '' : String(h[k]));
   return {
@@ -373,19 +400,124 @@ async function rwOrderStatus(env, orderNo) {
   };
 }
 
+// One order, reusing the last answer for 45 s.
+async function rwStatusCached(env, order, fresh) {
+  const saved = rwAnswers.get(order);
+  if (saved && !fresh && Date.now() - saved.at < RW_CACHE_MS) return Object.assign({}, saved.body, { cached: true });
+  const body = await rwOrderStatus(env, order);
+  rwAnswers.set(order, { at: Date.now(), body });
+  while (rwAnswers.size > 20) rwAnswers.delete(rwAnswers.keys().next().value);
+  return body;
+}
+
+// r18: the other orders on the same RentalWorks deal (a show usually has several: main booth, adds, a second booth).
+const RW_DEAL_MS = 5 * 60 * 1000;
+const rwDeals = new Map();                // order number → { at, body }
+async function rwDealOrders(env, orderNo) {
+  const saved = rwDeals.get(orderNo);
+  if (saved && Date.now() - saved.at < RW_DEAL_MS) return saved.body;
+  const { vi, hit } = await rwFindOrder(env, orderNo);
+  const cell = (r, ix, f) => (f in ix && r[ix[f]] != null) ? String(r[ix[f]]).trim() : '';
+  const dealId = cell(hit, vi, 'DealId');
+  let orders = [{ order: orderNo, description: cell(hit, vi, 'Description'), status: cell(hit, vi, 'Status') }];
+  if (/^[A-Za-z0-9]{4,24}$/.test(dealId)) {
+    const d = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
+      pagesize: '60', searchfieldoperators: ['='], searchfields: ['DealId'], searchfieldvalues: [dealId], searchfieldtypes: ['text']
+    }));
+    const di = rwIndex(d);
+    const list = ((d && d.Rows) || []).filter(r => cell(r, di, 'DealId') === dealId && /^\d{4,8}$/.test(cell(r, di, 'OrderNumber')))
+      .map(r => ({ order: cell(r, di, 'OrderNumber'), description: cell(r, di, 'Description'), status: cell(r, di, 'Status') }));
+    if (list.some(o => o.order === orderNo)) orders = list;
+  }
+  orders.sort((a, b) => Number(b.order) - Number(a.order));
+  const body = { ok: true, order: orderNo, deal: cell(hit, vi, 'Deal'), orders };
+  rwDeals.set(orderNo, { at: Date.now(), body });
+  while (rwDeals.size > 20) rwDeals.delete(rwDeals.keys().next().value);
+  return body;
+}
+
+const rwJson = cors => (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+const rwOrderParam = url => { const o = (url.searchParams.get('order') || '').trim(); return /^\d{4,8}$/.test(o) ? o : ''; };
+
+// PIN side: /rw/status and /rw/deal for any order the RentalWorks sign-in can see.
 async function handleRwStatus(request, url, env, cors) {
-  const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  const json = rwJson(cors);
   try {
     if (request.method !== 'GET') return json({ ok: false, error: 'Method not allowed' }, 405);
     if (!env.DASH_PIN) return json({ ok: false, error: 'This route needs the dashboard PIN to be set on the worker.' }, 503);
-    const order = (url.searchParams.get('order') || '').trim();
-    if (!/^\d{4,8}$/.test(order)) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
-    const saved = rwAnswers.get(order);
-    if (saved && url.searchParams.get('fresh') !== '1' && Date.now() - saved.at < RW_CACHE_MS) return json(Object.assign({}, saved.body, { cached: true }));
-    const body = await rwOrderStatus(env, order);
-    rwAnswers.set(order, { at: Date.now(), body });
-    while (rwAnswers.size > 20) rwAnswers.delete(rwAnswers.keys().next().value);
-    return json(body);
+    const order = rwOrderParam(url);
+    if (!order) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
+    if (url.pathname === '/rw/deal') return json(await rwDealOrders(env, order));
+    return json(await rwStatusCached(env, order, url.searchParams.get('fresh') === '1'));
+  } catch (e) {
+    return json({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, (e && e.rwStatus) || 500);
+  }
+}
+
+// ── Crew links (r18) ──
+// A crew link is a 12-character code Iq makes from the Pull Status page (with the PIN). It opens Pull Status for the
+// order numbers stored with it and nothing else: not the dashboard, not Airtable, not any other order. It ends on its
+// own (14 days unless set otherwise) and Iq can switch it off at any time. Codes live in KV (DASH_NOTES, key rw_crew).
+const RW_CREW_KEY = 'rw_crew';
+const RW_CODE_RE = /^[A-HJ-NP-Z2-9]{12}$/;
+async function rwCrewLoad(env) {
+  let j; try { j = JSON.parse((await env.DASH_NOTES.get(RW_CREW_KEY)) || '{}'); } catch (e) { j = {}; }
+  if (!j || typeof j.codes !== 'object' || !j.codes || Array.isArray(j.codes)) j = { codes: {} };
+  const now = Date.now();
+  for (const k of Object.keys(j.codes)) { const c = j.codes[k]; if (!RW_CODE_RE.test(k) || !c || !Array.isArray(c.orders) || !(c.exp > now)) delete j.codes[k]; }
+  return j;
+}
+function rwNewCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';       // 32 symbols, no I, O, 0 or 1
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), x => abc[x % 32]).join('');
+}
+const rwCrewList = j => Object.entries(j.codes).map(([code, c]) => ({ code, label: c.label || '', orders: c.orders, created: new Date(c.created || 0).toISOString(), expires: new Date(c.exp).toISOString() })).sort((a, b) => b.created.localeCompare(a.created));
+
+// PIN side: GET lists the links; POST { orders:[...], label, days } makes one; POST ?revoke=<code> switches one off.
+async function handleRwCrewAdmin(request, url, env, cors) {
+  const json = rwJson(cors);
+  try {
+    if (!env.DASH_PIN) return json({ ok: false, error: 'This route needs the dashboard PIN to be set on the worker.' }, 503);
+    const j = await rwCrewLoad(env);
+    if (request.method === 'GET') return json({ ok: true, codes: rwCrewList(j) });
+    if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405);
+    const revoke = (url.searchParams.get('revoke') || '').trim().toUpperCase();
+    if (revoke) {
+      if (!RW_CODE_RE.test(revoke)) return json({ ok: false, error: 'That is not a crew code.' }, 400);
+      delete j.codes[revoke];
+      await env.DASH_NOTES.put(RW_CREW_KEY, JSON.stringify(j));
+      return json({ ok: true, codes: rwCrewList(j) });
+    }
+    let body = null; try { body = JSON.parse(await request.text()); } catch (e) { body = null; }
+    const orders = body && Array.isArray(body.orders) ? [...new Set(body.orders.map(o => String(o).trim()))] : [];
+    if (!orders.length || orders.length > 12 || !orders.every(o => /^\d{4,8}$/.test(o))) return json({ ok: false, error: 'Give 1 to 12 order numbers.' }, 400);
+    if (Object.keys(j.codes).length >= 40) return json({ ok: false, error: 'There are 40 crew links already. Switch some off first.' }, 409);
+    const days = Math.max(1, Math.min(60, Math.round(Number(body.days) || 14)));
+    const code = rwNewCode();
+    j.codes[code] = { orders, label: String(body.label || '').slice(0, 80), created: Date.now(), exp: Date.now() + days * 86400000 };
+    await env.DASH_NOTES.put(RW_CREW_KEY, JSON.stringify(j));
+    return json({ ok: true, code, link: url.origin + '/pull?c=' + code, codes: rwCrewList(j) });
+  } catch (e) {
+    return json({ ok: false, error: (e && e.message) || 'Could not update the crew links.' }, (e && e.rwStatus) || 500);
+  }
+}
+
+// Crew side (no PIN): only /rw/crew/me, /rw/status and /rw/deal, only GET, only for the code's own orders.
+async function handleRwCrew(request, url, env, cors) {
+  const json = rwJson(cors);
+  try {
+    if (request.method !== 'GET') return json({ ok: false, error: 'Method not allowed' }, 405);
+    const code = (url.searchParams.get('crew') || '').trim().toUpperCase();
+    const entry = RW_CODE_RE.test(code) && env.DASH_NOTES ? (await rwCrewLoad(env)).codes[code] : null;
+    if (!entry) return json({ ok: false, crew: true, error: 'This crew link is not valid any more. Ask for a new one.' }, 401);
+    if (url.pathname === '/rw/crew/me') return json({ ok: true, label: entry.label || '', orders: entry.orders, expires: new Date(entry.exp).toISOString() });
+    if (url.pathname !== '/rw/status' && url.pathname !== '/rw/deal') return json({ ok: false, error: 'Not found' }, 404);
+    const order = rwOrderParam(url);
+    if (!order) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
+    if (!entry.orders.includes(order)) return json({ ok: false, error: 'This crew link does not cover order ' + order + '.' }, 403);
+    if (url.pathname === '/rw/status') return json(await rwStatusCached(env, order, false));
+    const d = await rwDealOrders(env, order);
+    return json(Object.assign({}, d, { orders: d.orders.filter(o => entry.orders.includes(o.order)) }));
   } catch (e) {
     return json({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, (e && e.rwStatus) || 500);
   }
@@ -409,14 +541,22 @@ export default {
         return await handleTmpFile(fileKey, env, cors);
       }
 
+      // ═══ Pull Status crew links (r18): a crew code opens the read-only RentalWorks routes for its own orders — no PIN, and nothing else ═══
+      if (url.pathname.startsWith('/rw/') && url.searchParams.has('crew')) {
+        return await handleRwCrew(request, url, env, cors);
+      }
+
       // ═══ Everything else requires the PIN ═══
       if (!pinOk(url, env)) {
         return unauthorized(cors);
       }
 
       // ═══ RentalWorks order status (r17) — read-only; used only by the /pull page. See the block above `export default`. ═══
-      if (url.pathname === '/rw/status') {
+      if (url.pathname === '/rw/status' || url.pathname === '/rw/deal') {
         return await handleRwStatus(request, url, env, cors);
+      }
+      if (url.pathname === '/rw/crew') {
+        return await handleRwCrewAdmin(request, url, env, cors);
       }
 
       // ═══ Upload route ═══

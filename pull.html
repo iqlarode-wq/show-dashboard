@@ -11,11 +11,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p1 (pull status: a RentalWorks order's staged / not staged lines on the phone, read live through the worker's /rw/status route; read-only) -->
+<!-- build: 2026-12-03 p2 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
-     orange = the order and its gear, coral = one item, red = what is not staged, black = the summary. */
+     orange = the order and its gear, coral = one item, red = what is not staged, black = the summary, what changed and crew links.
+     Two readers: the PM gets the verdict first (headline, places with something missing); crew get every line (pull sheet, departments, kit contents). */
   @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 100 1000; font-display: swap; src: url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2"); }
   :root { --ink: #1F0F05; --yellow: #EFBE01; --black: #0B0B0B; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -108,6 +109,17 @@
   .tot .n { font-size: 44px; font-weight: 400; line-height: 1.05; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
   .tot .c { font-size: 12px; font-weight: 500; }
   .yl { color: var(--yellow); }
+  .chk { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 20px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 500; text-align: left; }
+  .chk input, .row input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--black); }
+  body[data-screen="summary"] .row input[type="checkbox"] { accent-color: var(--yellow); }
+  .row.kit .nm { font-weight: 700; }
+  .row.dep { min-height: 62px; }
+  .row.dep .nm { font-size: 18px; }
+  .row[aria-expanded="true"] > svg, .fold[aria-expanded="true"] > svg { transform: rotate(180deg); }
+  .linkbox { margin: 0 20px 12px 20px; padding: 12px 14px; border-radius: 16px; background: #FFFFFF; color: var(--ink); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+  .two { display: flex; gap: 8px; padding: 0 20px 14px 20px; }
+  .two .mini { flex: 1; }
+  .mini.y { background: var(--yellow); color: var(--ink); }
   .totnote { padding: 0 20px 12px 20px; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--line); }
 
   .gate { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 20px; }
@@ -140,6 +152,8 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 const pin = () => store.raw("dash_pin");
+const CODE_RE = /^[A-HJ-NP-Z2-9]{12}$/;
+const ORDER_RE = /^\d{4,8}$/;
 function hl(text, toks) {
   text = String(text == null ? "" : text);
   if (!toks.length) return esc(text);
@@ -156,9 +170,21 @@ function ago(iso) {
   return h < 24 ? h + " h " + (m % 60) + " min ago" : Math.floor(h / 24) + " d ago";
 }
 function shortDate(s, t) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? (+m[2]) + "/" + (+m[3]) + (t ? " " + t : "") : ""; }
+// RentalWorks' own Ship Date for the order and how far off it is on this device's calendar. Stated as RentalWorks has it, nothing read into it.
+function shipTxt(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
+  if (!m) return "";
+  const now = new Date(), d = Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000), sd = (+m[2]) + "/" + (+m[3]);
+  return "RW ship date " + sd + " \u00B7 " + (d === 0 ? "today" : d === 1 ? "tomorrow" : d > 1 ? "in " + d + " days" : d === -1 ? "yesterday" : -d + " days ago");
+}
+const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"));
 
 // ════════ state ════════
-const S = { screen: "boot", order: "", data: null, model: null, filter: "all", q: "", itemKey: "", loading: false, err: "", gateMsg: "", pickMsg: "", scroll: {}, copied: "" };
+// crew: a crew code when this device came in on a crew link (then there is no PIN and only that link's orders).
+const S = { screen: "boot", order: "", data: null, model: null, view: "items", shortOnly: false, q: "", itemKey: "", loading: false, err: "", gateMsg: "", pickMsg: "",
+  scroll: {}, copied: "", crew: "", crewInfo: null, deal: null, diff: null, deptOpen: {}, missOpen: {}, showDone: false, showKo: false, everyLine: false,
+  links: null, linkSel: {}, newLink: null, linkMsg: "", revokeAsk: "", checking: false };
+const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
 
 // ════════ model: turn RentalWorks' rows into lines, items and a status for each ════════
 // A line is "there" when staged + out covers what was ordered (so it stays right after the truck leaves).
@@ -169,16 +195,16 @@ function buildModel(data) {
   const lines = (data.rows || []).map((r, i) => ({
     i: i + 1, ic: String(g(r, "icode", "")), d: String(g(r, "description", "")), o: +g(r, "ordered", 0) || 0, s: +g(r, "staged", 0) || 0, out: +g(r, "out", 0) || 0,
     p: Math.max(0, +g(r, "notYetStaged", 0) || 0), cls: String(g(r, "itemClass", "")), rt: String(g(r, "recType", "")), l: +g(r, "level", 0) || 0,
-    v: String(g(r, "vendor", "")), sub: +g(r, "subQty", 0) || 0, ih: +g(r, "inHouse", 0) || 0
+    v: String(g(r, "vendor", "")), sub: +g(r, "subQty", 0) || 0, ih: +g(r, "inHouse", 0) || 0, type: String(g(r, "type", "")), category: String(g(r, "category", ""))
   }));
   lines.forEach((x, k) => {
-    x.done = x.s + x.out;
+    x.done = x.s + x.out; x.key = x.ic + "|" + x.d;
     const kids = [];
     for (let j = k + 1; j < lines.length && lines[j].l > x.l; j++) kids.push(lines[j]);
-    const path = []; let lv = x.l;
-    for (let j = k - 1; j >= 0 && lv > 0; j--) if (lines[j].l < lv) { path.unshift(lines[j].d); lv = lines[j].l; }
+    const path = []; let lv = x.l; x.up = null; x.top = x;
+    for (let j = k - 1; j >= 0 && lv > 0; j--) if (lines[j].l < lv) { path.unshift(lines[j].d); lv = lines[j].l; if (!x.up) x.up = lines[j]; x.top = lines[j]; }
     x.par = path.join(" › ");
-    x.kidsShort = kids.filter(c => c.p > 0).length; x.kids = kids.length; x.kidLines = kids;
+    x.kidLines = kids; x.kids = kids.length; x.kidsShort = kids.filter(c => c.p > 0 && c.cls !== "K").length;
     if (x.p <= 0) x.cat = x.done > x.o ? "over" : "ok";
     else if (x.cls === "K") x.cat = !kids.length ? "kitq" : (x.kidsShort ? "kitshort" : "kitok");
     else if (x.v || x.sub > 0) x.cat = "vendor";
@@ -187,10 +213,9 @@ function buildModel(data) {
   });
   const map = new Map();
   for (const x of lines) {
-    const key = x.ic + "|" + x.d;
-    if (!map.has(key)) map.set(key, { key, ic: x.ic, d: x.d, ih: x.ih, lines: [], o: 0, done: 0, out: 0, key1: norm(x.ic + " " + x.d), key2: "" });
-    const it = map.get(key);
-    it.lines.push(x); it.o += x.o; it.done += x.done; it.out += x.out; it.key2 += " " + norm(x.par + " " + x.v);
+    if (!map.has(x.key)) map.set(x.key, { key: x.key, ic: x.ic, d: x.d, ih: x.ih, type: x.type, lines: [], o: 0, done: 0, out: 0, key1: norm(x.ic + " " + x.d), key2: "" });
+    const it = map.get(x.key);
+    it.lines.push(x); it.o += x.o; it.done += x.done; it.out += x.out; it.key2 += " " + norm(x.par + " " + x.v + " " + x.type + " " + x.category);
   }
   const items = [...map.values()];
   const isKit = c => c === "kitok" || c === "kitshort" || c === "kitq";
@@ -203,25 +228,79 @@ function buildModel(data) {
     else if (pend.every(x => x.cat === "misc" || isKit(x.cat))) it.st = "misc";
     else it.st = it.lines.filter(x => !isKit(x.cat)).some(x => x.done > 0) ? "part" : "bad";
   }
-  const counts = {}; items.forEach(it => { counts[it.st] = (counts[it.st] || 0) + 1; });
   const phys = lines.filter(x => x.cls !== "K");                 // totals leave the kit headers out: they are never staged themselves
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+  const short = lines.filter(x => x.cat === "short");
+  // Where the short lines sit: under a top-level kit or item ("a place"), or loose at the top level of the order.
+  const places = new Map(); const loose = [];
+  for (const x of short) { if (x.top === x) loose.push(x); else { if (!places.has(x.top.i)) places.set(x.top.i, { top: x.top, lines: [] }); places.get(x.top.i).lines.push(x); } }
+  // Departments: RentalWorks' Inventory Type of each real line.
+  const dmap = new Map();
+  for (const x of phys) {
+    const name = x.type || "No department";
+    if (!dmap.has(name)) dmap.set(name, { name, lines: 0, o: 0, done: 0, shortLines: 0, shortPcs: 0, items: new Map() });
+    const dp = dmap.get(name); dp.lines++; dp.o += x.o; dp.done += Math.min(x.done, x.o);
+    if (x.cat === "short" || x.cat === "vendor" || x.cat === "misc") { dp.shortLines++; dp.shortPcs += x.p; }
+    if (!dp.items.has(x.key)) dp.items.set(x.key, { key: x.key, ic: x.ic, d: x.d, ih: x.ih, category: x.category, n: 0, o: 0, done: 0, short: 0, key1: norm(x.ic + " " + x.d + " " + x.category) });
+    const di = dp.items.get(x.key); di.n++; di.o += x.o; di.done += x.done; if (x.p > 0) di.short += x.p;
+  }
+  const depts = [...dmap.values()].sort((a, b) => (b.shortPcs - a.shortPcs) || a.name.localeCompare(b.name));
   return {
-    lines, items, counts,
+    lines, items, depts, hasDepts: lines.some(x => x.type),
     tot: { o: sum(phys, x => x.o), done: sum(phys, x => Math.min(x.done, x.o)), out: sum(lines, x => x.out), p: sum(phys, x => x.p) },
-    short: lines.filter(x => x.cat === "short"), vendor: lines.filter(x => x.cat === "vendor"), misc: lines.filter(x => x.cat === "misc"),
+    short, places: [...places.values()].sort((a, b) => b.lines.length - a.lines.length || a.top.i - b.top.i), loose,
+    vendor: lines.filter(x => x.cat === "vendor"), misc: lines.filter(x => x.cat === "misc"),
     kits: lines.filter(x => isKit(x.cat)), over: lines.filter(x => x.cat === "over")
   };
 }
+function pcs(a) { return a.reduce((t, x) => t + x.p, 0); }
+function verdictOf(M, data) {
+  return { short: M.short.length, pcs: pcs(M.short), wait: M.vendor.length + M.misc.length, check: M.kits.filter(x => x.cat === "kitq").length, out: M.tot.o > 0 && M.tot.out >= M.tot.o,
+    pct: M.tot.o ? Math.floor(M.tot.done / M.tot.o * 100) : 0, at: data.fetchedAt, desc: (data.header && data.header.description) || "" };
+}
+// The one-word answer to "will it ship complete?". Short gear first; then sub-vendor or custom lines still waiting;
+// then kit headers RentalWorks lists nothing under (it cannot be told from here whether those are complete).
+function verdictWord(v) { return v.short ? v.short + " short" : v.wait ? v.wait + " waiting" : v.check ? "Check " + v.check : v.out ? "Out" : "Ready"; }
+function when(iso) { const d = new Date(iso), n = new Date(); return isNaN(d) ? "" : (d.toDateString() === n.toDateString() ? "" : (d.getMonth() + 1) + "/" + d.getDate() + " ") + clock(iso); }
+// What moved between two reads of the same order, item by item (kit headers left out).
+function diffData(prev, next) {
+  if (!prev || !next || !Array.isArray(prev.rows) || prev.fetchedAt === next.fetchedAt) return null;
+  const agg = d => { const m = new Map(); for (const x of buildModel(d).lines) { if (x.cls === "K") continue; if (!m.has(x.key)) m.set(x.key, { d: x.d, ic: x.ic, o: 0, done: 0 }); const a = m.get(x.key); a.o += x.o; a.done += x.done; } return m; };
+  const a = agg(prev), b = agg(next), items = [];
+  for (const [k, n] of b) { const p = a.get(k); if (!p) items.push({ key: k, d: n.d, ic: n.ic, what: "new", o: n.o, done: n.done }); else if (p.o !== n.o || p.done !== n.done) items.push({ key: k, d: n.d, ic: n.ic, what: "moved", o0: p.o, o: n.o, done0: p.done, done: n.done }); }
+  for (const [k, p] of a) if (!b.has(k)) items.push({ key: k, d: p.d, ic: p.ic, what: "gone", o0: p.o, done0: p.done });
+  if (!items.length) return null;
+  const up = items.reduce((t, x) => t + (x.what === "moved" ? Math.max(0, x.done - x.done0) : x.what === "new" ? x.done : 0), 0);
+  return { from: prev.fetchedAt, to: next.fetchedAt, up, qty: items.filter(x => x.what === "moved" && x.o !== x.o0).length, added: items.filter(x => x.what === "new").length, gone: items.filter(x => x.what === "gone").length, items };
+}
+function diffTxt(df) {
+  const bits = [];
+  if (df.up) bits.push("+" + df.up + " pcs staged");
+  if (df.qty) bits.push(plural(df.qty, "quantity", "quantities") + " changed");
+  if (df.added) bits.push(df.added + " added");
+  if (df.gone) bits.push(df.gone + " removed");
+  if (!bits.length) bits.push(plural(df.items.length, "item") + " changed");
+  return bits.join(" · ");
+}
 
 // ════════ worker calls ════════
-async function fetchStatus(order, fresh) {
-  const res = await fetch(`${WORKER}/rw/status?order=${encodeURIComponent(order)}${fresh ? "&fresh=1" : ""}&key=${encodeURIComponent(pin())}`, { cache: "no-store" });
-  if (res.status === 401) { const e = new Error("PIN rejected"); e.auth = true; throw e; }
+async function getJson(path) {
+  const res = await fetch(`${WORKER}${path}${path.includes("?") ? "&" : "?"}${auth()}`, { cache: "no-store" });
+  if (res.status === 401) { const e = new Error(S.crew ? "Crew link refused" : "PIN rejected"); e.auth = true; throw e; }
   let j = null; try { j = await res.json(); } catch (e) { j = null; }
-  if (!j || !j.ok || !Array.isArray(j.rows)) { const e = new Error((j && j.error) || ("The worker answered HTTP " + res.status + ".")); e.status = res.status; throw e; }
+  if (!j || !j.ok) { const e = new Error((j && j.error) || ("The worker answered HTTP " + res.status + ".")); e.status = res.status; throw e; }
   return j;
 }
+async function fetchStatus(order, fresh) {
+  const j = await getJson(`/rw/status?order=${encodeURIComponent(order)}${fresh ? "&fresh=1" : ""}`);
+  if (!Array.isArray(j.rows)) throw new Error("The worker sent an answer without rows.");
+  return j;
+}
+function authFail() {
+  if (S.crew) { store.del("pull_crew"); S.screen = "ended"; }
+  else { store.del("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; }
+}
+function keepVerdict(order, M, data) { const v = store.get("pull_verdicts", {}); v[order] = verdictOf(M, data); const ks = Object.keys(v); if (ks.length > 24) delete v[ks[0]]; store.set("pull_verdicts", v); }
 async function load(fresh) {
   if (S.loading || !S.order) return;
   S.loading = true; paintStat();
@@ -229,29 +308,59 @@ async function load(fresh) {
   try {
     const data = await fetchStatus(order, fresh);
     if (order !== S.order) return;
+    const df = diffData(S.data && S.data.order === order ? S.data : store.get("pull_cache_" + order, null), data);
+    if (df) { S.diff = df; store.set("pull_diff_" + order, df); }
     S.data = data; S.model = buildModel(data); S.err = "";
     store.set("pull_cache_" + order, data);
+    keepVerdict(order, S.model, data);
     remember(order, data.header && data.header.description);
     if (S.screen === "loading" || S.screen === "boot") S.screen = "order";
+    if (!S.deal || !S.deal.orders.some(o => o.order === order)) loadDeal(order);
   } catch (e) {
-    if (e.auth) { store.del("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; }
+    if (e.auth) authFail();
     else if (order === S.order) {
       if (!S.data) { S.screen = "pick"; S.pickMsg = e.message; }
       else S.err = "Could not refresh: " + e.message;
     }
   } finally { S.loading = false; render(); }
 }
+// The other orders on the same RentalWorks deal. Quiet: if it fails the page simply has no "This show" list.
+async function loadDeal(order) {
+  try { const d = await getJson(`/rw/deal?order=${encodeURIComponent(order)}`); if (Array.isArray(d.orders)) { S.deal = d; store.set("pull_deal", d); if (S.screen === "pick" || S.screen === "links") render(); } } catch (e) {}
+}
+const isDone = o => /^(complete|closed|cancel)/i.test((o && o.status) || "");
+function dealOrders() { return S.deal ? S.deal.orders.filter(o => !S.crew || (S.crewInfo && S.crewInfo.orders.includes(o.order))) : []; }
+// Fill in the verdict for the show's other open orders (at most four), one after the other.
+async function checkAll() {
+  if (S.checking || !S.deal) return;
+  S.checking = true; if (S.screen === "pick") render();
+  const v = store.get("pull_verdicts", {});
+  const todo = dealOrders().filter(o => !isDone(o) && !(v[o.order] && Date.now() - new Date(v[o.order].at).getTime() < REFRESH_MS)).slice(0, 4);
+  for (const o of todo) {
+    try { const data = await fetchStatus(o.order, false); keepVerdict(o.order, buildModel(data), data); store.set("pull_cache_" + o.order, data); trimCache(); }
+    catch (e) { if (e.auth) { authFail(); break; } }
+    if (S.screen === "pick") render();
+  }
+  S.checking = false; if (S.screen === "pick") render();
+}
+function trimCache() {
+  const rec = store.get("pull_recent", []); const keep = new Set((Array.isArray(rec) ? rec : []).slice(0, 3).map(r => "pull_cache_" + r.order)); keep.add("pull_cache_" + S.order);
+  try { let extra = Object.keys(localStorage).filter(k => k.indexOf("pull_cache_") === 0 && !keep.has(k)); extra.slice(0, Math.max(0, extra.length - 3)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+}
 function remember(order, desc) {
   let rec = store.get("pull_recent", []); if (!Array.isArray(rec)) rec = [];
   rec = [{ order, desc: desc || "" }].concat(rec.filter(r => r && r.order !== order)).slice(0, 6);
   store.set("pull_recent", rec); store.setRaw("pull_order", order);
-  try { Object.keys(localStorage).filter(k => k.indexOf("pull_cache_") === 0 && !rec.slice(0, 3).some(r => "pull_cache_" + r.order === k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  trimCache();
 }
 function openOrder(order) {
   order = String(order || "").trim();
-  if (!/^\d{4,8}$/.test(order)) { S.pickMsg = "Enter the order number, digits only."; S.screen = "pick"; render(); return; }
+  if (!ORDER_RE.test(order)) { S.pickMsg = "Enter the order number, digits only."; S.screen = "pick"; render(); return; }
+  if (S.crew && S.crewInfo && !S.crewInfo.orders.includes(order)) { S.pickMsg = "This crew link does not cover order " + order + "."; S.screen = "pick"; render(); return; }
   const fromPick = S.screen === "pick";
-  S.order = order; S.pickMsg = ""; S.err = ""; S.q = ""; S.filter = "all"; S.itemKey = ""; S.scroll = {}; S.copied = "";
+  S.order = order; S.pickMsg = ""; S.err = ""; S.q = ""; S.itemKey = ""; S.scroll = {}; S.copied = ""; S.deptOpen = {}; S.missOpen = {};
+  const df = store.get("pull_diff_" + order, null);
+  S.diff = df && Date.now() - new Date(df.to).getTime() < 12 * 3600000 ? df : null;
   const saved = store.get("pull_cache_" + order, null);
   if (saved && Array.isArray(saved.rows)) { S.data = saved; S.model = buildModel(saved); S.screen = "order"; }
   else { S.data = null; S.model = null; S.screen = "loading"; }
@@ -269,6 +378,39 @@ async function tryPin() {
     boot();
   } catch (e) { S.gateMsg = "Network error. Check the connection."; render(); }
 }
+// Crew links (PIN only): list, make, switch off.
+async function loadLinks() {
+  try { const j = await getJson("/rw/crew"); S.links = j.codes || []; S.linkMsg = ""; } catch (e) { if (e.auth) authFail(); else S.linkMsg = "Could not read the crew links: " + e.message; }
+  if (S.screen === "links" || S.screen === "gate") render();
+}
+async function postLinks(qs, body) {
+  const res = await fetch(`${WORKER}/rw/crew?${qs ? qs + "&" : ""}${auth()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 401) { const e = new Error("PIN rejected"); e.auth = true; throw e; }
+  let j = null; try { j = await res.json(); } catch (e) { j = null; }
+  if (!j || !j.ok) throw new Error((j && j.error) || ("The worker answered HTTP " + res.status + "."));
+  return j;
+}
+async function makeLink() {
+  const orders = Object.keys(S.linkSel).filter(o => S.linkSel[o]);
+  if (!orders.length) { S.linkMsg = "Tick at least one order."; render(); return; }
+  try {
+    const label = ((S.deal && S.deal.deal) || (S.data && S.data.header && S.data.header.description) || "").replace(/\s*#\s*$/, "").slice(0, 80);
+    const j = await postLinks("", { orders, label, days: 14 });
+    S.links = j.codes || []; S.newLink = { code: j.code, link: j.link, orders }; S.linkMsg = "";
+  } catch (e) { if (e.auth) authFail(); else S.linkMsg = "Could not make the link: " + e.message; }
+  render();
+}
+async function revokeLink(code) {
+  if (S.revokeAsk !== code) { S.revokeAsk = code; render(); return; }
+  S.revokeAsk = "";
+  try { const j = await postLinks("revoke=" + encodeURIComponent(code)); S.links = j.codes || []; if (S.newLink && S.newLink.code === code) S.newLink = null; S.linkMsg = "Switched off."; }
+  catch (e) { if (e.auth) authFail(); else S.linkMsg = "Could not switch it off: " + e.message; }
+  render();
+}
+function copyText(text, okMsg, set) {
+  const fallback = () => set("Could not copy by itself. Press and hold the text to copy it.");
+  try { navigator.clipboard.writeText(text).then(() => set(okMsg), fallback); } catch (e) { fallback(); }
+}
 
 // ════════ rendering (the Show Hours pattern: one function per screen, taps handled by data-act) ════════
 const IC = {
@@ -280,17 +422,21 @@ const IC = {
 };
 const CLS = { K: "Kit header", KI: "Kit item", KO: "Kit option", C: "Complete", CI: "Part of a complete", CO: "Complete option", I: "Item", M: "Custom / misc" };
 const ORDER = { bad: 0, part: 1, vend: 2, misc: 3, kit: 4, over: 5, ok: 6 };
-const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"));
+const THEME = { item: "item", missing: "missing", summary: "summary", changes: "summary", links: "summary" };
 const app = () => $("app");
 function setScreen(name) {
-  const theme = { item: "item", missing: "missing", summary: "summary" }[name] || "order";
+  const theme = THEME[name] || "order";
   document.body.dataset.screen = theme;
   const m = document.querySelector('meta[name="theme-color"]');
   if (m) m.setAttribute("content", { order: "#F26419", item: "#E7524C", summary: "#0B0B0B", missing: "#CE0A1F" }[theme]);
 }
-function statTxt() { return !S.data ? "" : S.loading ? "Refreshing…" : "As of " + clock(S.data.fetchedAt) + " · " + ago(S.data.fetchedAt); }
+function statTxt() { return !S.data ? "" : (S.crew ? "Crew view · " : "") + (S.loading ? "Refreshing…" : "As of " + clock(S.data.fetchedAt) + " · " + ago(S.data.fetchedAt)); }
 function paintStat() { const el = $("stat"); if (el) el.textContent = statTxt(); const r = $("refBtn"); if (r) r.classList.toggle("spin", S.loading); }
-function pcs(a) { return a.reduce((t, x) => t + x.p, 0); }
+function placesTxt(M) {
+  const bits = []; if (M.places.length) bits.push(plural(M.places.length, "kit")); if (M.loose.length) bits.push(M.loose.length + " loose");
+  return bits.join(", ");
+}
+function missTxt(M) { return M.short.length ? `Not staged: ${pcs(M.short)} pcs \u00B7 ${placesTxt(M)}` : "Nothing waiting to be pulled"; }
 
 function pillFor(it) {
   if (it.st === "ok") return `<span class="pill k">${IC.check}${it.done} · ${it.o && it.out >= it.o ? "Out" : "Staged"}</span>`;
@@ -306,17 +452,20 @@ function linePill(x) {
   if (x.cat === "short") return `<span class="pill y">${x.p} short</span>`;
   if (x.cat === "vendor") return `<span class="pill w">${x.p} · Sub-vendor</span>`;
   if (x.cat === "misc") return `<span class="pill w">${x.p} · Custom</span>`;
-  return `<span class="pill w">${x.cat === "kitshort" ? "Short inside" : x.cat === "kitq" ? "Nothing listed" : "Contents staged"}</span>`;
+  return `<span class="pill w">${x.cat === "kitshort" ? x.kidsShort + " of " + x.kids + " short" : x.cat === "kitq" ? "Nothing listed" : "Contents staged"}</span>`;
 }
 function itemRow(it, toks) {
   const n = it.lines.length, kits = [...new Set(it.lines.map(x => x.par).filter(Boolean))];
   const bits = `<span class="ic">${hl(it.ic, toks)}</span>${n > 1 ? " · " + n + " lines" : ""}${it.st === "part" ? " · " + it.done + " of " + it.o + " staged" : ""} · in house ${it.ih}`;
   return `<button class="row" data-act="item" data-k="${esc(it.key)}"><span class="who"><span class="nm">${hl(it.d, toks)}</span><span class="mt">${bits}</span>${it.rank === 1 && kits.length ? `<span class="mt">in ${hl(kits.slice(0, 2).join(" · "), toks)}</span>` : ""}</span>${pillFor(it)}</button>`;
 }
-function lineRow(x, right) {
-  return `<button class="row" data-act="item" data-k="${esc(x.ic + "|" + x.d)}"><span class="who"><span class="nm">${esc(x.d)}</span><span class="mt">${esc(x.ic)} · line ${x.i} · in house ${x.ih}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt">${right}</span></button>`;
+// One line of the order. indent: levels to step in (pull sheet and kit contents).
+function lineRow(x, right, indent, toks) {
+  const kit = x.cls === "K";
+  return `<button class="row${kit ? " kit" : ""}" data-act="item" data-k="${esc(x.key)}"${indent ? ` style="padding-left:${20 + 16 * Math.min(indent, 4)}px"` : ""}><span class="who"><span class="nm">${hl(x.d, toks || [])}</span><span class="mt">${hl(x.ic, toks || [])} · line ${x.i}${kit ? "" : " · in house " + x.ih}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt">${right}</span></button>`;
 }
-const inFilter = it => S.filter === "all" || (S.filter === "short" ? (it.st === "bad" || it.st === "part") : S.filter === "wait" ? (it.st === "vend" || it.st === "misc") : it.st === S.filter);
+const lineRight = x => `${x.cls === "K" ? "" : `<span class="v">${x.done}/${x.o}</span>`}${linePill(x)}`;
+const needs = c => c === "short" || c === "vendor" || c === "misc";
 
 function renderGate() {
   return `<div class="gate">
@@ -325,93 +474,159 @@ function renderGate() {
     <button class="cta wide" data-act="pin">Unlock ${IC.arrow}</button>
   </div>`;
 }
+function renderEnded() {
+  return `<div class="gate"><div class="head" style="padding:0"><h1 class="sm">Link ended</h1><div class="sub s">This crew link is not valid any more. Ask your project manager for a new one.</div></div></div>`;
+}
+function verdictPill(o) {
+  const v = store.get("pull_verdicts", {})[o];
+  if (!v) return IC.arrow;
+  const w = verdictWord(v);
+  return v.short ? `<span class="pill y">${w}</span>` : (v.wait || v.check) ? `<span class="pill w">${w}</span>` : `<span class="pill k">${IC.check}${w}</span>`;
+}
 function renderPick() {
+  const done = isDone;
   let rec = store.get("pull_recent", []); if (!Array.isArray(rec)) rec = [];
+  const verd = store.get("pull_verdicts", {});
+  const orow = o => `<button class="row" data-act="recent" data-order="${esc(o.order)}"><span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc([o.description || o.desc || (verd[o.order] && verd[o.order].desc) || "", o.status && !done(o) ? "" : o.status].filter(Boolean).join(" · "))}</span></span>${verdictPill(o.order)}</button>`;
+  let show = "", shown = new Set();
+  const mine = dealOrders();
+  if (mine.length) {
+    const open = mine.filter(o => !done(o)), closed = mine.filter(done);
+    mine.forEach(o => shown.add(o.order));
+    show = `<div class="sec" style="border-top:1px solid var(--line)">This show: ${esc((S.deal.deal || "").replace(/\s*#\s*$/, ""))}${S.checking ? " · checking…" : ""}</div>` + open.map(orow).join("") +
+      (closed.length ? `<button class="fold" data-act="showdone" aria-expanded="${S.showDone}"><span>${plural(closed.length, "completed order")}</span>${IC.down}</button>${S.showDone ? closed.map(orow).join("") : ""}` : "");
+  }
+  if (S.crew) {
+    const rest = ((S.crewInfo && S.crewInfo.orders) || []).filter(o => !shown.has(o)).map(o => ({ order: o }));
+    return `<div class="top"><span class="back"><span>Crew view</span></span></div>
+      <div class="head"><h1>Pull</h1><div class="sub">${esc((S.crewInfo && S.crewInfo.label) || "Pick an order")}</div></div>
+      ${S.pickMsg ? `<div class="info" style="border-top:1px solid var(--line)">${esc(S.pickMsg)}</div>` : ""}
+      <div class="list">${show}${rest.length ? `<div class="sec" style="border-top:1px solid var(--line)">Orders on this link</div>` + rest.map(orow).join("") : ""}</div>`;
+  }
+  const recent = rec.filter(r => !shown.has(r.order));
   return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a>${S.model ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
     <div class="head"><h1>Pull</h1><div class="sub">Pick a RentalWorks order</div></div>
     <div class="ordf"><label class="f">Order number<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
       <button class="cta wide" data-act="open">Open order ${IC.arrow}</button></div>
     ${S.pickMsg ? `<div class="info" style="border-top:1px solid var(--line)">${esc(S.pickMsg)}</div>` : ""}
-    <div class="list">${rec.length ? `<div class="sec" style="border-top:1px solid var(--line)">Recent</div>` + rec.map(r => `<button class="row" data-act="recent" data-order="${esc(r.order)}"><span class="who"><span class="nm">${esc(r.order)}</span><span class="mt">${esc(r.desc)}</span></span>${IC.arrow}</button>`).join("") : ""}</div>`;
+    <div class="list">${show}${recent.length ? `<div class="sec" style="border-top:1px solid var(--line)">Recent</div>` + recent.map(orow).join("") : ""}
+      ${S.model ? `<button class="linkrow" data-act="links" style="border-top:1px solid var(--line)"><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}</div>`;
 }
 function renderLoading() {
   return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button></div>
     <div class="head"><h1>${esc(S.order)}</h1><div class="sub">Reading from RentalWorks…</div></div>`;
 }
 
-// ── The order: every item on it, the ones that need pulling first ──
-function filterTabs() {
-  const c = S.model.counts, short = (c.bad || 0) + (c.part || 0), wait = (c.vend || 0) + (c.misc || 0);
-  const defs = [["all", "All", S.model.items.length], ["short", "Not staged", short], ["ok", "Staged", c.ok || 0], ["kit", "Kits", c.kit || 0]];
-  if (wait) defs.splice(2, 0, ["wait", "Waiting", wait]);
-  return defs.map(([k, l, n]) => `<button class="tab" data-act="filter" data-f="${k}"${S.filter === k ? ' aria-current="true"' : ""}><span>${l}<small>${n}</small></span><i></i></button>`).join("");
+// ── The order: the verdict first, then three ways to walk it ──
+function viewTabs() {
+  const defs = [["items", "Items"], ["sheet", "Pull sheet"]]; if (S.model.hasDepts) defs.push(["dept", "Departments"]);
+  if (S.view === "dept" && !S.model.hasDepts) S.view = "items";
+  return defs.map(([k, l]) => `<button class="tab" data-act="view" data-v="${k}"${S.view === k ? ' aria-current="true"' : ""}><span>${l}</span><i></i></button>`).join("");
+}
+function itemsHtml(toks) {
+  let list = S.model.items.filter(it => (!S.shortOnly || it.st === "bad" || it.st === "part" || it.st === "vend" || it.st === "misc") && toks.every(t => it.key1.includes(t) || it.key2.includes(t)));
+  list.forEach(it => { it.rank = toks.length && !toks.every(t => it.key1.includes(t)) ? 1 : 0; });
+  list.sort((a, b) => (a.rank - b.rank) || (ORDER[a.st] - ORDER[b.st]) || a.d.localeCompare(b.d));
+  if (!list.length) return "";
+  return list.map((it, i) => (it.rank === 1 && (i === 0 || list[i - 1].rank === 0) ? `<div class="sec">Inside kits, items or departments named like that</div>` : "") + itemRow(it, toks)).join("");
+}
+// The order in RentalWorks' own sequence, stepped in under each kit: the pull sheet.
+function sheetHtml(toks) {
+  const L = S.model.lines, keep = new Set();
+  for (const x of L) {
+    if (S.shortOnly && !needs(x.cat)) continue;
+    if (toks.length && !toks.every(t => norm(x.ic + " " + x.d + " " + x.par).includes(t))) continue;
+    keep.add(x); for (let u = x.up; u; u = u.up) keep.add(u);
+  }
+  if (!keep.size) return "";
+  return L.filter(x => keep.has(x)).map(x => lineRow(x, lineRight(x), x.l, toks)).join("");
+}
+function deptHtml(toks) {
+  let out = "";
+  for (const dp of S.model.depts) {
+    const nameHit = toks.length && toks.every(t => norm(dp.name).includes(t));
+    let its = [...dp.items.values()].filter(di => (!S.shortOnly || di.short > 0) && (nameHit || toks.every(t => di.key1.includes(t))));
+    if (!its.length) continue;
+    const open = toks.length ? true : !!S.deptOpen[dp.name];
+    its.sort((a, b) => (b.short > 0) - (a.short > 0) || a.d.localeCompare(b.d));
+    out += `<button class="row dep" data-act="dept" data-d="${esc(dp.name)}" aria-expanded="${open}"><span class="who"><span class="nm">${hl(dp.name, toks)}</span><span class="mt">${plural(dp.lines, "line")} · ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged</span></span>${dp.shortLines ? `<span class="pill y">${dp.shortPcs} short</span>` : `<span class="pill k">${IC.check}Staged</span>`}${IC.down}</button>`;
+    if (open) out += its.map(di => `<button class="row" data-act="item" data-k="${esc(di.key)}" style="padding-left:36px"><span class="who"><span class="nm">${hl(di.d, toks)}</span><span class="mt">${hl(di.ic, toks)}${di.category ? " · " + hl(di.category, toks) : ""}${di.n > 1 ? " · " + di.n + " lines" : ""} · in house ${di.ih}</span></span>${di.short > 0 ? `<span class="pill y">${di.short} short</span>` : `<span class="pill k">${IC.check}${di.done}</span>`}</button>`).join("");
+  }
+  return out;
 }
 function listHtml() {
   const toks = norm(S.q).split(" ").filter(Boolean);
-  let list = S.model.items.filter(it => inFilter(it) && toks.every(t => it.key1.includes(t) || it.key2.includes(t)));
-  list.forEach(it => { it.rank = toks.length && !toks.every(t => it.key1.includes(t)) ? 1 : 0; });
-  list.sort((a, b) => (a.rank - b.rank) || (ORDER[a.st] - ORDER[b.st]) || a.d.localeCompare(b.d));
-  if (!list.length) return `<div class="none">${toks.length ? "Nothing on this order matches that. Try fewer or different words." : "Nothing in this group."}</div>`;
-  return list.map((it, i) => (it.rank === 1 && (i === 0 || list[i - 1].rank === 0) ? `<div class="sec">Inside kits or items named like that</div>` : "") + itemRow(it, toks)).join("");
+  const html = S.view === "sheet" ? sheetHtml(toks) : S.view === "dept" ? deptHtml(toks) : itemsHtml(toks);
+  return html || `<div class="none">${toks.length ? "Nothing on this order matches that. Try fewer or different words." : S.shortOnly ? "Nothing is waiting. Every real line is staged or out." : "Nothing here."}</div>`;
 }
 function renderOrder() {
-  const h = S.data.header || {};
   return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button><span class="stat" id="stat"></span></div>
-    <div class="headrow"><div class="head"><h1>${esc(S.order)}</h1><div class="sub s">${esc(h.description || "")}</div></div>
+    <div class="headrow"><div class="head"><h1 id="verdict"></h1><div class="sub s" id="vsub"></div></div>
       <button class="rnd" id="refBtn" data-act="refresh" aria-label="Read again from RentalWorks">${IC.refresh}</button></div>
-    <div class="srch"><input id="q" type="search" placeholder="Search gear: true1 25, qsc yoke, hdmi" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}"></div>
-    <div class="tabs txt" role="group" aria-label="Show" id="ftabs"></div>
+    <div id="chg"></div>
+    <div class="srch"><input id="q" type="search" placeholder="Search gear: true1 25, qsc yoke, audio" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}"></div>
+    <div class="tabs txt" role="group" aria-label="View" id="vtabs"></div>
+    <label class="chk"><input type="checkbox" id="shortOnly"${S.shortOnly ? " checked" : ""}><span id="sotxt"></span></label>
     <button class="linkrow" data-act="missing"><span id="miss"></span>${IC.arrow}</button>
     <div id="err"></div>
     <div class="list" id="list"></div>
-    <div class="bar"><div><div class="t1" id="bart1"></div><div class="t2">Kit headers are not counted</div></div><button class="cta" data-act="summary">Summary ${IC.arrow}</button></div>`;
+    <div class="bar"><div><div class="t1" id="bart1"></div><div class="t2" id="bart2"></div></div><button class="cta" data-act="summary">Summary ${IC.arrow}</button></div>`;
 }
 function paintOrder() {
   if (S.screen !== "order" || !$("list") || !S.model) return;
-  const M = S.model, T = M.tot;
-  $("ftabs").innerHTML = filterTabs();
-  $("miss").textContent = M.short.length ? `Not staged: ${plural(M.short.length, "line")} · ${pcs(M.short)} pcs` : "Nothing waiting to be pulled";
+  const M = S.model, T = M.tot, h = S.data.header || {}, wait = M.vendor.length + M.misc.length;
+  $("verdict").textContent = verdictWord(verdictOf(M, S.data));
+  $("vsub").textContent = `${S.order} · ${h.description || ""}`;
+  $("chg").innerHTML = S.diff ? `<button class="linkrow" data-act="changes" style="border-top:1px solid var(--line)"><span>Moved ${esc(when(S.diff.from))} to ${esc(when(S.diff.to))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button><div style="height:14px"></div>` : "";
+  $("vtabs").innerHTML = viewTabs();
+  $("sotxt").textContent = `Only what is not staged (${plural(M.short.length + wait, "line")})`;
+  $("miss").textContent = missTxt(M);
   $("err").innerHTML = S.err ? `<div class="info">${esc(S.err)} Showing the last copy.</div>` : "";
   $("list").innerHTML = listHtml();
   $("bart1").textContent = `${T.done.toLocaleString()} of ${T.o.toLocaleString()} staged · ${T.o ? Math.floor(T.done / T.o * 100) : 0}%`;
+  $("bart2").textContent = shipTxt(h.shipDate) || "kit headers not counted";
   paintStat();
 }
 
-// ── One item: where it sits on the order, line by line ──
+// ── One item: where it sits on the order, line by line; for a kit, everything inside it ──
 function renderItem() {
   const it = S.model.items.find(x => x.key === S.itemKey);
-  if (!it) return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button></div><div class="none">That item is no longer on the order.</div>`;
-  const kit = it.st === "kit", hc = it.d.length > 30 ? "xs" : (it.d.length > 11 ? "sm" : "");
+  const top = `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>`;
+  if (!it) return top + `<div class="none">That item is no longer on the order.</div>`;
+  const kit = it.st === "kit" || it.lines.every(x => x.cls === "K"), hc = it.d.length > 30 ? "xs" : (it.d.length > 11 ? "sm" : "");
   let inside = "";
-  for (const x of it.lines.filter(x => x.cls === "K" && x.kids)) {
-    const shortKids = x.kidLines.filter(c => c.p > 0);
-    inside += `<div class="sec">Inside line ${x.i}: ${shortKids.length ? plural(shortKids.length, "line") + " of " + x.kids + " not fully staged" : "all " + plural(x.kids, "line") + " staged"}</div>` +
-      shortKids.map(c => lineRow(c, `<span class="v">${c.done}/${c.o}</span>${linePill(c)}`)).join("");
+  for (const x of it.lines.filter(x => x.kids)) {
+    inside += `<div class="sec">Inside line ${x.i}: ${x.kidsShort ? plural(x.kidsShort, "line") + " of " + x.kids + " not fully staged" : "all " + plural(x.kids, "line") + " staged"}</div>` +
+      x.kidLines.map(c => lineRow(c, lineRight(c), c.l - x.l - 1)).join("");
   }
-  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
-    <div class="head"><h1${hc ? ` class="${hc}"` : ""}>${esc(it.d)}</h1><div class="sub s">${esc(it.ic)} · In house ${it.ih}</div></div>
+  return top + `<div class="head"><h1${hc ? ` class="${hc}"` : ""}>${esc(it.d)}</h1><div class="sub s">${esc([it.ic, it.type, "In house " + it.ih].filter(Boolean).join(" · "))}</div></div>
     <div class="big"><div><div class="n">${kit ? it.o : it.done}</div><div class="c">${kit ? (it.o === 1 ? "kit" : "kits") + " on this order" : "of " + it.o + " staged" + (it.out ? " · " + it.out + " out" : "")}</div></div><div class="r">${pillFor(it).replace('class="pill ', 'class="pill lg ')}</div></div>
     <div class="list">
       <div class="sec">${it.lines.length === 1 ? "Where it sits on this order" : "The " + it.lines.length + " lines it sits on"}</div>
-      ${it.lines.map(x => `<div class="row q"><span class="who"><span class="nm">${x.par ? esc(x.par) : "Top-level line"}</span><span class="mt">Line ${x.i} · ${esc(CLS[x.cls] || x.cls)}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt"><span class="v">${x.cls === "K" ? x.o : x.done + "/" + x.o}</span>${linePill(x)}</span></div>`).join("")}
+      ${it.lines.map(x => `<div class="row q"><span class="who"><span class="nm">${x.par ? esc(x.par) : "Top-level line"}</span><span class="mt">Line ${x.i} · ${esc(CLS[x.cls] || x.cls)}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt">${lineRight(x)}</span></div>`).join("")}
       ${inside}
       ${kit ? `<div class="info s">A kit header is never staged itself. RentalWorks stages what is inside it.</div>` : ""}
     </div>`;
 }
 
-// ── What is not staged ──
+// ── What is not staged: the places first, every line on request ──
 function renderMissing() {
-  const M = S.model, by = new Map();
-  for (const x of M.short) { const k = x.par || "Top-level lines"; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  const M = S.model, every = S.everyLine || !!S.crew;
   const right = x => `<span class="v">${x.p} short</span><span class="mt">${x.done} of ${x.o} staged</span>`;
   let body = "";
-  for (const [k, ls] of by) body += `<div class="sec">${esc(k)}</div>` + ls.map(x => lineRow(x, right(x))).join("");
-  if (M.vendor.length) body += `<div class="sec">Sub-vendor gear not staged yet</div>` + M.vendor.map(x => lineRow(x, right(x))).join("");
-  if (M.misc.length) body += `<div class="sec">Custom / misc lines not staged</div>` + M.misc.map(x => lineRow(x, right(x))).join("");
+  for (const pl of M.places) {
+    const open = every || !!S.missOpen[pl.top.i];
+    body += `<button class="row dep" ${every ? `data-act="item" data-k="${esc(pl.top.key)}"` : `data-act="place" data-i="${pl.top.i}"`} aria-expanded="${open}"><span class="who"><span class="nm">${esc(pl.top.d)}</span><span class="mt">${esc(pl.top.ic)} · line ${pl.top.i} · ${plural(pl.lines.length, "line")} short</span></span><span class="pill y">${pcs(pl.lines)} pcs</span>${every ? "" : IC.down}</button>` +
+      (open ? pl.lines.map(x => lineRow(x, right(x), 1)).join("") : "");
+  }
+  if (M.loose.length) body += `<div class="sec">Loose lines, not inside a kit (${M.loose.length})</div>` + M.loose.map(x => lineRow(x, right(x))).join("");
+  if (M.vendor.length) body += `<div class="sec">Sub-vendor gear not staged yet (${M.vendor.length})</div>` + M.vendor.map(x => lineRow(x, right(x))).join("");
+  if (M.misc.length) body += `<div class="sec">Custom / misc lines not staged (${M.misc.length})</div>` + M.misc.map(x => lineRow(x, right(x))).join("");
   return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
-    <div class="head"><h1>${M.short.length}</h1><div class="sub">${M.short.length === 1 ? "line" : "lines"} of gear not staged · ${pcs(M.short)} pcs</div></div>
-    <div class="list" style="border-top:1px solid var(--line)">${body || `<div class="none">Every real line on this order is staged or out.</div>`}
-      <div class="info s">Kit headers are left out. They are in the Summary.</div></div>
+    <div class="head"><h1>${M.short.length}</h1><div class="sub">${M.short.length === 1 ? "line" : "lines"} of gear not staged · ${pcs(M.short)} pcs${placesTxt(M) ? " · in " + placesTxt(M) : ""}</div></div>
+    ${M.places.length && !S.crew ? `<label class="chk" style="border-top:1px solid var(--line)"><input type="checkbox" id="everyLine"${S.everyLine ? " checked" : ""}><span>Show every line</span></label>` : `<div style="border-top:1px solid var(--line)"></div>`}
+    <div class="list">${body || `<div class="none">Every real line on this order is staged or out.</div>`}
+      <div class="info s">Kit headers themselves are left out of the count. A kit shows here when something inside it is short.</div></div>
     <div class="bar col"><button class="cta wide" data-act="copy"${M.short.length ? "" : " disabled"}>Copy the list ${IC.arrow}</button>${S.copied ? `<div class="t2" id="copied">${esc(S.copied)}</div>` : ""}</div>`;
 }
 
@@ -420,13 +635,17 @@ function renderSummary() {
   const M = S.model, T = M.tot, h = S.data.header || {};
   const ks = M.kits.filter(x => x.cat === "kitshort"), kq = M.kits.filter(x => x.cat === "kitq"), ko = M.kits.filter(x => x.cat === "kitok");
   const sec = (title, arr, right) => arr.length ? `<div class="sec">${title} (${arr.length})</div>` + arr.map(x => lineRow(x, right(x))).join("") : "";
+  const deps = M.hasDepts ? `<div class="sec">By department</div>` + M.depts.map(dp => `<div class="row q"><span class="who"><span class="nm">${esc(dp.name)}</span><span class="mt">${plural(dp.lines, "line")} · ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged</span></span>${dp.shortLines ? `<span class="pill y">${dp.shortPcs} short</span>` : `<span class="pill k">${IC.check}Staged</span>`}</div>`).join("") : "";
   return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
     <div class="head"><h1>${T.o ? Math.floor(T.done / T.o * 100) : 0}%</h1><div class="sub">${T.done.toLocaleString()} of ${T.o.toLocaleString()} pcs staged${T.out ? " or out" : ""}</div></div>
     <div class="tot"><div><div class="n${M.short.length ? " yl" : ""}">${M.short.length}</div><div class="c">lines not staged</div></div><div><div class="n">${T.out.toLocaleString()}</div><div class="c">pcs out the door</div></div><div><div class="n">${ks.length}</div><div class="c">kits short inside</div></div></div>
     <div class="totnote">Kit header lines are left out of the count. RentalWorks stages what is inside them.</div>
-    <div class="info"><p>${esc(h.description || "")}</p><p>${esc([h.warehouse, h.status].filter(Boolean).join(" · "))}</p><p>Pick ${esc(shortDate(h.pickDate, h.pickTime))} · Start ${esc(shortDate(h.startDate, h.startTime))} · Stop ${esc(shortDate(h.stopDate, h.stopTime))}</p></div>
-    <button class="linkrow" data-act="missing"><span>${M.short.length ? `Not staged: ${plural(M.short.length, "line")} · ${pcs(M.short)} pcs` : "Nothing waiting to be pulled"}</span>${IC.arrow}</button>
+    <div class="info"><p>${esc(h.description || "")}</p><p>${esc([h.warehouse, h.status, shipTxt(h.shipDate)].filter(Boolean).join(" · "))}</p><p>Pick ${esc(shortDate(h.pickDate, h.pickTime))} · Start ${esc(shortDate(h.startDate, h.startTime))} · Stop ${esc(shortDate(h.stopDate, h.stopTime))}</p></div>
+    <button class="linkrow" data-act="missing"><span>${esc(missTxt(M))}</span>${IC.arrow}</button>
+    ${S.diff ? `<button class="linkrow" data-act="changes"><span>Moved ${esc(when(S.diff.from))} to ${esc(when(S.diff.to))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button>` : ""}
+    ${S.crew ? "" : `<button class="linkrow" data-act="links"><span>Crew links</span>${IC.arrow}</button>`}
     <div class="list">
+      ${deps}
       ${sec("Kits with a shortfall inside", ks, x => `<span class="v">${x.kidsShort} of ${x.kids}</span><span class="mt">lines short</span>`)}
       ${sec("Kit headers with nothing listed under them", kq, x => `<span class="v">${x.p}</span><span class="mt">check in RentalWorks</span>`)}
       ${sec("Sub-vendor gear not staged yet", M.vendor, x => `<span class="v">${x.p} short</span><span class="mt">${x.done} of ${x.o}</span>`)}
@@ -438,11 +657,45 @@ function renderSummary() {
     <div class="bar"><div><div class="t1">Re-reads every 10 minutes</div><div class="t2">while this page is open</div></div><button class="cta" data-act="refresh">Read again ${IC.arrow}</button></div>`;
 }
 
+// ── What moved between the last two reads ──
+function renderChanges() {
+  const df = S.diff, top = `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>`;
+  if (!df) return top + `<div class="head"><h1 class="sm">No movement</h1><div class="sub s">Nothing changed between the last two reads on this device.</div></div>`;
+  const line = x => x.what === "new" ? `New on the order · ${x.done} of ${x.o} staged` : x.what === "gone" ? `Removed from the order (was ${x.done0} of ${x.o0})`
+    : [x.done !== x.done0 ? `staged ${x.done0} → ${x.done}` : "", x.o !== x.o0 ? `ordered ${x.o0} → ${x.o}` : ""].filter(Boolean).join(" · ");
+  const pill = x => x.what === "moved" && x.done > x.done0 ? `<span class="pill y">+${x.done - x.done0}</span>` : x.what === "moved" && x.done < x.done0 ? `<span class="pill w">${x.done - x.done0}</span>` : `<span class="pill w">${x.what === "new" ? "New" : x.what === "gone" ? "Gone" : "Qty"}</span>`;
+  return top + `<div class="head"><h1 class="sm">${df.up ? "+" + df.up + " pcs" : plural(df.items.length, "change")}</h1><div class="sub s">${esc(when(df.from))} to ${esc(when(df.to))} · ${esc(diffTxt(df))}</div></div>
+    <div class="list" style="border-top:1px solid var(--line)">${df.items.map(x => `<button class="row" data-act="item" data-k="${esc(x.key)}"><span class="who"><span class="nm">${esc(x.d)}</span><span class="mt">${esc(x.ic)} · ${esc(line(x))}</span></span>${pill(x)}</button>`).join("")}
+      <div class="info s">This compares the last two reads on this device, item by item. Kit headers are left out.</div></div>`;
+}
+
+// ── Crew links (PIN only) ──
+function renderLinks() {
+  let orders = S.deal ? S.deal.orders.filter(o => !isDone(o)) : [];
+  if (!orders.some(o => o.order === S.order)) orders = [{ order: S.order, description: (S.data && S.data.header && S.data.header.description) || "" }].concat(orders);
+  const short = d => new Date(d).toLocaleDateString([], { month: "numeric", day: "numeric" });
+  const nl = S.newLink;
+  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+    <div class="head"><h1 class="sm">Crew links</h1><div class="sub s">A link opens Pull Status for the orders you tick and nothing else: no dashboard, no other orders. It ends by itself after 14 days.</div></div>
+    ${S.linkMsg ? `<div class="info" style="border-top:1px solid var(--line)">${esc(S.linkMsg)}</div>` : ""}
+    ${nl ? `<div class="sec" style="border-top:1px solid var(--line)">New link for ${esc(nl.orders.join(", "))}</div><div style="height:12px"></div><div class="linkbox" id="linkText">${esc(nl.link)}</div>
+      <div class="two"><button class="mini y" data-act="copylink">Copy link</button>${navigator.share ? `<button class="mini o" data-act="sharelink">Share</button>` : ""}</div>` : ""}
+    <div class="list">
+      <div class="sec"${nl ? "" : ` style="border-top:1px solid var(--line)"`}>Orders on a new link</div>
+      ${orders.map(o => `<label class="row"><span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc(o.description || "")}</span></span><input type="checkbox" data-sel="${esc(o.order)}"${S.linkSel[o.order] ? " checked" : ""}></label>`).join("")}
+      <div class="sec">Links in use${S.links ? " (" + S.links.length + ")" : ""}</div>
+      ${!S.links ? `<div class="none">Loading…</div>` : !S.links.length ? `<div class="none">None yet.</div>` : S.links.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.orders.join(", "))}</span><span class="mt">${esc([c.label, "ends " + short(c.expires), "code ends " + c.code.slice(-4)].filter(Boolean).join(" · "))}</span></span><button class="mini o" data-act="revoke" data-code="${esc(c.code)}">${S.revokeAsk === c.code ? "Tap again" : "Switch off"}</button></div>`).join("")}
+    </div>
+    <div class="bar col"><button class="cta wide" data-act="makelink">Make a 14-day link ${IC.arrow}</button></div>`;
+}
+
+const NEEDS_MODEL = { order: 1, item: 1, missing: 1, summary: 1, changes: 1, links: 1 };
 function render() {
-  if ((S.screen === "order" || S.screen === "item" || S.screen === "missing" || S.screen === "summary") && !S.model) S.screen = S.order && S.loading ? "loading" : "pick";
+  if (NEEDS_MODEL[S.screen] && !S.model) S.screen = S.order && S.loading ? "loading" : "pick";
+  if (S.screen === "links" && S.crew) S.screen = "order";
   setScreen(S.screen);
   if (S.screen === "order" && $("list") && $("q")) { paintOrder(); return; }     // keep the search box (and the keyboard) where it is
-  const fn = { gate: renderGate, pick: renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary }[S.screen];
+  const fn = { gate: renderGate, ended: renderEnded, pick: renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks }[S.screen];
   app().innerHTML = fn ? fn() : "";
   if (S.screen === "order") paintOrder();
 }
@@ -456,15 +709,17 @@ function go(screen, replace) {
 }
 function copyMissing() {
   const M = S.model, h = S.data.header || {};
-  const text = `Order ${S.order} ${h.description || ""}\nNot staged as of ${clock(S.data.fetchedAt)}\n` + M.short.map(x => `${x.ic}\t${x.d}${x.par ? " (" + x.par + ")" : ""}\t${x.p} short (${x.done}/${x.o})`).join("\n");
-  const done = m => { S.copied = m; if (S.screen === "missing") render(); };
+  let text = `Order ${S.order} ${h.description || ""}\nNot staged as of ${clock(S.data.fetchedAt)}: ${plural(M.short.length, "line")}, ${pcs(M.short)} pcs\n`;
+  for (const pl of M.places) text += `\n${pl.top.d} (${pl.top.ic}, line ${pl.top.i})\n` + pl.lines.map(x => `  ${x.p} short  ${x.d}  [${x.ic}]  ${x.done}/${x.o}`).join("\n") + "\n";
+  if (M.loose.length) text += `\nLoose lines\n` + M.loose.map(x => `  ${x.p} short  ${x.d}  [${x.ic}]  ${x.done}/${x.o}`).join("\n") + "\n";
+  const set = m => { S.copied = m; if (S.screen === "missing") render(); };
   const fallback = () => {
-    done("Could not copy by itself. The list is selected below: copy it from there.");
+    set("Could not copy by itself. The list is selected below: copy it from there.");
     const ta = document.createElement("textarea"); ta.value = text; ta.readOnly = true;
     ta.style.cssText = "width:100%;height:150px;border-radius:16px;border:2px solid #FFFFFF;background:#FFFFFF;color:#1F0F05;padding:10px;font-size:13px";
     const bar = document.querySelector(".bar.col"); if (bar) { bar.appendChild(ta); ta.select(); }
   };
-  try { navigator.clipboard.writeText(text).then(() => done("Copied " + plural(M.short.length, "line") + "."), fallback); } catch (e) { fallback(); }
+  try { navigator.clipboard.writeText(text).then(() => set("Copied " + plural(M.short.length, "line") + "."), fallback); } catch (e) { fallback(); }
 }
 
 // ════════ taps, typing, back ════════
@@ -476,18 +731,33 @@ document.addEventListener("click", e => {
   if (act === "pin") tryPin();
   else if (act === "open") openOrder(($("ordInput") || {}).value);
   else if (act === "recent") openOrder(el.dataset.order);
-  else if (act === "orders") { S.pickMsg = ""; go("pick"); }
+  else if (act === "orders") { S.pickMsg = ""; go("pick"); checkAll(); }
   else if (act === "order") go("order");
   else if (act === "refresh") load(true);
-  else if (act === "filter") { S.filter = el.dataset.f; paintOrder(); }
+  else if (act === "view") { S.view = el.dataset.v; paintOrder(); }
+  else if (act === "dept") { S.deptOpen[el.dataset.d] = !S.deptOpen[el.dataset.d]; paintOrder(); }
+  else if (act === "place") { S.missOpen[el.dataset.i] = !S.missOpen[el.dataset.i]; render(); }
   else if (act === "item") { S.itemKey = el.dataset.k; go("item"); }
   else if (act === "missing") { S.copied = ""; go("missing"); }
   else if (act === "summary") go("summary");
+  else if (act === "changes") go("changes");
+  else if (act === "links") { S.linkSel = { [S.order]: true }; S.newLink = null; S.linkMsg = ""; S.revokeAsk = ""; S.links = null; go("links"); loadLinks(); }
+  else if (act === "makelink") makeLink();
+  else if (act === "revoke") revokeLink(el.dataset.code);
+  else if (act === "copylink") { if (S.newLink) copyText(S.newLink.link, "Link copied.", m => { S.linkMsg = m; render(); }); }
+  else if (act === "sharelink") { if (S.newLink && navigator.share) navigator.share({ title: "Pull Status", text: "Pull Status for " + S.newLink.orders.join(", "), url: S.newLink.link }).catch(() => {}); }
   else if (act === "ko") { S.showKo = !S.showKo; render(); }
+  else if (act === "showdone") { S.showDone = !S.showDone; render(); }
   else if (act === "copy") copyMissing();
   else if (act === "back") { if (history.state && history.state.screen && history.length > 1) history.back(); else go("order", true); }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { S.q = e.target.value; clearTimeout(qTimer); qTimer = setTimeout(paintOrder, 70); } });
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "shortOnly") { S.shortOnly = t.checked; paintOrder(); }
+  else if (t.id === "everyLine") { S.everyLine = t.checked; render(); }
+  else if (t.dataset && t.dataset.sel) { S.linkSel[t.dataset.sel] = t.checked; }
+});
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter") return;
   if (e.target.id === "pinInput") tryPin();
@@ -502,13 +772,29 @@ window.addEventListener("popstate", e => {
 });
 
 // ════════ start, and the 10 minute refresh ════════
-function boot() {
+async function boot() {
+  let params = null; try { params = new URLSearchParams(location.search); } catch (e) {}
+  const c = ((params && params.get("c")) || "").trim().toUpperCase(), fromUrl = (params && params.get("order")) || "";
+  if (CODE_RE.test(c)) {
+    S.crew = c;
+    if (!pin()) store.setRaw("pull_crew", c);                 // on the PM's own device a crew link is only a preview: it is not kept
+    try { history.replaceState(history.state, "", location.pathname + (ORDER_RE.test(fromUrl) ? "?order=" + fromUrl : "")); } catch (e) {}
+  } else S.crew = pin() ? "" : (CODE_RE.test(store.raw("pull_crew")) ? store.raw("pull_crew") : "");
+  S.deal = store.get("pull_deal", null); if (!S.deal || !Array.isArray(S.deal.orders)) S.deal = null;
+  if (S.crew) {
+    S.deal = null; S.view = "sheet";                          // crew start on the pull sheet: every line, in order
+    try { S.crewInfo = await getJson("/rw/crew/me"); }
+    catch (e) { if (e.auth) { authFail(); render(); return; } S.crewInfo = null; S.screen = "pick"; S.pickMsg = "Could not check the crew link: " + e.message; render(); return; }
+    const mine = S.crewInfo.orders || [], last = store.raw("pull_order");
+    const order = mine.includes(fromUrl) ? fromUrl : mine.includes(last) ? last : mine.length === 1 ? mine[0] : "";
+    if (order) openOrder(order); else { S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {} render(); if (mine[0]) loadDeal(mine[0]); }
+    return;
+  }
   if (!pin()) { S.screen = "gate"; render(); return; }
-  let fromUrl = ""; try { fromUrl = new URLSearchParams(location.search).get("order") || ""; } catch (e) {}
-  const order = /^\d{4,8}$/.test(fromUrl) ? fromUrl : store.raw("pull_order");
-  if (/^\d{4,8}$/.test(order)) openOrder(order); else { S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {} render(); }
+  const order = ORDER_RE.test(fromUrl) ? fromUrl : store.raw("pull_order");
+  if (ORDER_RE.test(order)) openOrder(order); else { S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {} render(); }
 }
-const live = () => S.data && (S.screen === "order" || S.screen === "item" || S.screen === "missing" || S.screen === "summary");
+const live = () => S.data && NEEDS_MODEL[S.screen];
 function due() { return live() && Date.now() - new Date(S.data.fetchedAt).getTime() >= REFRESH_MS; }
 setInterval(() => { if (document.hidden) return; if (due()) load(false); else paintStat(); }, TICK_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (due()) load(false); else paintStat(); } });
