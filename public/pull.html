@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2.2 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house) -->
+<!-- build: 2026-12-03 p2.3 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -637,11 +637,12 @@ function houseRow(a) {
 }
 function renderMissing() {
   const M = S.model, every = S.everyLine || !!S.crew, house = S.missView !== "kit", H = M.house;
+  const wh = String((S.data.header && S.data.header.warehouse) || "").trim();      // In House counts the order's own warehouse only (confirmed by Iq 2026-12-03)
   const right = x => `<span class="v">${x.p} short</span><span class="mt">${x.done} of ${x.o} staged</span>`;
   let body = "";
   if (house) {
     const sec = (t, arr) => arr.length ? `<div class="sec">${t} (${arr.length})</div>` + arr.map(houseRow).join("") : "";
-    body = sec("Not in house", H.none) + sec("Not enough in house", H.some) + sec("In the warehouse, not pulled yet", H.ok);
+    body = sec("Not in house" + (wh ? " at " + esc(wh) : ""), H.none) + sec("Not enough in house" + (wh ? " at " + esc(wh) : ""), H.some) + sec(wh ? "In the " + esc(wh) + " warehouse, not pulled yet" : "In the warehouse, not pulled yet", H.ok);
   } else {
     for (const pl of M.places) {
       const open = every || !!S.missOpen[pl.top.i];
@@ -659,7 +660,7 @@ function renderMissing() {
     ${house ? (M.short.length ? `<div class="tot" style="border-top:none"><div><div class="n${H.none.length ? " yl" : ""}">${H.none.length}</div><div class="c">not in house</div></div><div><div class="n">${H.some.length}</div><div class="c">not enough in house</div></div><div><div class="n">${H.ok.length}</div><div class="c">in the warehouse</div></div></div><div class="totnote">Items, not lines. One item can be short on several lines.</div>` : "")
       : (M.places.length && !S.crew ? `<label class="chk"><input type="checkbox" id="everyLine"${S.everyLine ? " checked" : ""}><span>Show every line</span></label>` : "")}
     <div class="list">${body || `<div class="none">Every real line on this order is staged or out.</div>`}
-      <div class="info s">${house ? "In house is RentalWorks' count for the item right now. It leaves out what is already staged, and it cannot tell whether those pieces are promised to another order." : "Kit headers themselves are left out of the count. A kit shows here when something inside it is short."}</div></div>
+      <div class="info s">${house ? "In house is RentalWorks' count for the item at " + (wh ? "the " + esc(wh) + " warehouse" : "this order's warehouse") + " right now. Other warehouses are not counted. It leaves out what is already staged, and it cannot tell whether those pieces are promised to another order." : "Kit headers themselves are left out of the count. A kit shows here when something inside it is short."}</div></div>
     <div class="bar col"><button class="cta wide" data-act="copy"${M.short.length ? "" : " disabled"}>Copy the list ${IC.arrow}</button>${S.copied ? `<div class="t2" id="copied">${esc(S.copied)}</div>` : ""}</div>`;
 }
 
@@ -745,7 +746,8 @@ function copyMissing() {
   let text = `Order ${S.order} ${h.description || ""}\nNot staged as of ${clock(S.data.fetchedAt)}: ${plural(M.short.length, "line")}, ${pcs(M.short)} pcs\n`;
   if (S.missView !== "kit") {
     const grp = (t, arr) => arr.length ? `\n${t} (${arr.length})\n` + arr.map(a => `  ${a.p} short  ${a.d}  [${a.ic}]  in house ${a.ih}`).join("\n") + "\n" : "";
-    text += grp("NOT IN HOUSE", M.house.none) + grp("NOT ENOUGH IN HOUSE", M.house.some) + grp("In the warehouse, not pulled yet", M.house.ok);
+    const wh = String(h.warehouse || "").trim(), at = wh ? " AT " + wh.toUpperCase() : "";
+    text += grp("NOT IN HOUSE" + at, M.house.none) + grp("NOT ENOUGH IN HOUSE" + at, M.house.some) + grp("In the " + (wh ? wh + " " : "") + "warehouse, not pulled yet", M.house.ok);
   } else {
     for (const pl of M.places) text += `\n${pl.top.d} (${pl.top.ic}, line ${pl.top.i})\n` + pl.lines.map(x => `  ${x.p} short  ${x.d}  [${x.ic}]  ${x.done}/${x.o}`).join("\n") + "\n";
     if (M.loose.length) text += `\nLoose lines\n` + M.loose.map(x => `  ${x.p} short  ${x.d}  [${x.ic}]  ${x.done}/${x.o}`).join("\n") + "\n";
