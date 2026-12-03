@@ -11,6 +11,7 @@
 // r18: /rw/deal (the other orders on the same RentalWorks deal), /rw/crew (make and switch off crew links; kept in KV DASH_NOTES key rw_crew),
 //      and crew links themselves: /rw/status, /rw/deal and /rw/crew/me with ?crew=<code> answer WITHOUT the PIN, for that code's orders only.
 // r19: /rw/status also carries header.showShip, the show's ship date as Airtable has it (Events "Booth Ship Date", matched by quote number).
+// r21: /rw/deal also says which warehouse each order pulls from (warehouse, wh = its short code), so Pull Status can show one warehouse at a time.
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -437,14 +438,16 @@ async function rwDealOrders(env, orderNo) {
   const { vi, hit } = await rwFindOrder(env, orderNo);
   const cell = (r, ix, f) => (f in ix && r[ix[f]] != null) ? String(r[ix[f]]).trim() : '';
   const dealId = cell(hit, vi, 'DealId');
-  let orders = [{ order: orderNo, description: cell(hit, vi, 'Description'), status: cell(hit, vi, 'Status') }];
+  // r21: the same lookup already names each order's warehouse (Warehouse "Nashville", WarehouseCode "TN"); pass it on. Empty when RentalWorks sends none.
+  const one = (r, ix, no) => ({ order: no, description: cell(r, ix, 'Description'), status: cell(r, ix, 'Status'), warehouse: cell(r, ix, 'Warehouse').slice(0, 60), wh: cell(r, ix, 'WarehouseCode').slice(0, 12) });
+  let orders = [one(hit, vi, orderNo)];
   if (/^[A-Za-z0-9]{4,24}$/.test(dealId)) {
     const d = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
       pagesize: '60', searchfieldoperators: ['='], searchfields: ['DealId'], searchfieldvalues: [dealId], searchfieldtypes: ['text']
     }));
     const di = rwIndex(d);
     const list = ((d && d.Rows) || []).filter(r => cell(r, di, 'DealId') === dealId && /^\d{4,8}$/.test(cell(r, di, 'OrderNumber')))
-      .map(r => ({ order: cell(r, di, 'OrderNumber'), description: cell(r, di, 'Description'), status: cell(r, di, 'Status') }));
+      .map(r => one(r, di, cell(r, di, 'OrderNumber')));
     if (list.some(o => o.order === orderNo)) orders = list;
   }
   orders.sort((a, b) => Number(b.order) - Number(a.order));

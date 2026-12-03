@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-03 r20.1 (r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
+<!-- build: 2026-12-03 r21 (r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -1313,7 +1313,7 @@ function renderDetail() {
         ? `<span class="lk"><a href="${esc(s.links["AV Binder"])}" target="_blank" rel="noopener">AV Binder <span class="arr">↗</span></a><button class="ed" id="avbEdit" aria-label="Change AV Binder link" title="Change link">${ic("edit")}</button></span>`
         : `<button class="add" id="avbEdit">${ic("edit")} Add AV Binder link</button>`)
     + `<a class="hrs" href="${WORKER}/time?show=${s.id}">Hours</a>`
-    + (/^\d{4,8}$/.test(s.quote || "") ? `<a class="hrs" href="${WORKER}/pull?order=${s.quote}">Pull status</a>` : "")   // r20: this show's RentalWorks order on the Pull Status page
+    + (/^\d{4,8}$/.test(s.quote || "") ? `<a class="hrs" href="${WORKER}/pull?show=${s.quote}">Pull status</a>` : "")   // r20: this show on the Pull Status page. r21: its order list (every order on the show), not the one order
     + `<a href="https://airtable.com/${BASE}/${EVENTS_TBL}/${s.id}" target="_blank" rel="noopener">Airtable <span class="arr">↗</span></a>`
     + `<button id="icsBtn">${ic("cal")} Add to calendar</button>`;
   const avbForm = `<form id="avbForm" class="avbform" hidden autocomplete="off"><input id="avbUrl" type="text" inputmode="url" spellcheck="false" placeholder="Paste the AV Binder link (https://…)" value="${esc(s.links["AV Binder"] || "")}"><button class="btn" type="submit" id="avbSave">Save to Airtable</button><button class="btn ghost" type="button" id="avbCancel">Cancel</button><span class="msg" id="avbMsg"></span></form>`;
