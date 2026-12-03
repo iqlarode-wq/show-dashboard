@@ -110,6 +110,7 @@ echo ""
 mkdir -p "$REPO_DIR/public"
 cp "$FILE" "$REPO_DIR/public/index.html"
 cp "$TIME_FILE" "$REPO_DIR/public/time.html"
+[ -f "$REPO_DIR/pull.html" ] && cp "$REPO_DIR/pull.html" "$REPO_DIR/public/pull.html"   # Pull Status page (/pull), added 2026-12-03. Optional: without the file the deploy goes ahead as before.
 cp "$REPO_DIR/sw.js" "$REPO_DIR/public/sw.js"
 mkdir -p "$REPO_DIR/public/fonts"
 cp "$FONT_FILE" "$REPO_DIR/public/fonts/"
@@ -135,6 +136,7 @@ git config user.email "iqlarode@gmail.com" 2>/dev/null
 git config user.name "Iq" 2>/dev/null
 
 git add index.html public/index.html time.html public/time.html sw.js public/sw.js _headers public/_headers fonts public/fonts public/manifest.json worker.js push-dashboard.sh wrangler.toml SETUP.md 2>/dev/null
+git add pull.html public/pull.html 2>/dev/null   # Pull Status page, added 2026-12-03
 if ! git diff --cached --quiet 2>/dev/null; then
     git commit -m "Update dashboard $(date '+%Y-%m-%d %H:%M')"
 fi

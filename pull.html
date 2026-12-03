@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F26419">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pull Status">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<title>Pull Status</title>
+<!-- build: 2026-12-03 p1 (pull status: a RentalWorks order's staged / not staged lines on the phone, read live through the worker's /rw/status route; read-only) -->
+<style>
+  /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
+     thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
+     orange = the order and its gear, coral = one item, red = what is not staged, black = the summary. */
+  @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 100 1000; font-display: swap; src: url("/fonts/dm-sans-latin-wght-normal.woff2") format("woff2"); }
+  :root { --ink: #1F0F05; --yellow: #EFBE01; --black: #0B0B0B; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    --bg: #F26419; --fg: #1F0F05; --disp: #FFFFFF; --line: rgba(255,255,255,.4); --sub: #1F0F05;
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    font-size: 14px; line-height: 1.35; background: var(--bg); color: var(--fg);
+    min-height: 100dvh; -webkit-font-smoothing: antialiased;
+  }
+  body[data-screen="item"]    { --bg: #E7524C; }
+  body[data-screen="summary"] { --bg: #0B0B0B; --fg: #FFFFFF; --line: rgba(255,255,255,.25); --sub: #CFCFCF; }
+  body[data-screen="missing"] { --bg: #CE0A1F; --fg: #FFFFFF; --sub: #FFFFFF; }
+  #app { max-width: 520px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+  button, input { font: inherit; color: inherit; }
+  button { background: none; border: none; cursor: pointer; }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  svg { flex: none; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 20px 0 12px; }
+  .back { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0 8px; font-size: 14px; font-weight: 500; text-decoration: none; }
+  .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat { font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .head { padding: 6px 20px 14px 20px; }
+  .head h1 { font-size: 60px; font-weight: 400; line-height: 1.05; letter-spacing: -1.5px; color: var(--disp); overflow-wrap: anywhere; }
+  .head h1.sm { font-size: 40px; letter-spacing: -1px; }
+  .head h1.xs { font-size: 28px; letter-spacing: -.5px; line-height: 1.12; }
+  .head .sub { margin-top: 3px; font-size: 15px; font-weight: 500; color: var(--sub); overflow-wrap: anywhere; }
+  .head .sub.s { font-size: 13px; }
+  .headrow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 20px 16px 20px; }
+  .headrow .head { padding: 0; min-width: 0; }
+  .rnd { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid #FFFFFF; color: #FFFFFF; flex: none; }
+  .rnd.spin svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .tabs { display: flex; gap: 2px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 48px; min-width: 58px; padding: 8px 6px 0 6px; font-size: 15px; white-space: nowrap; }
+  .tab i { display: block; width: 100%; height: 2px; background: transparent; }
+  .tab small { font-size: 12px; margin-left: 4px; }
+  .tab[aria-current="true"] { font-weight: 700; }
+  .tab[aria-current="true"] i { background: #FFFFFF; }
+  .tabs.txt { gap: 20px; padding: 0 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .tabs.txt .tab { min-width: 0; padding: 8px 0 0 0; }
+
+  .linkrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 6px 20px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 500; text-align: left; text-decoration: none; }
+  .list { flex: 1; display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 8px 20px; border-bottom: 1px solid var(--line); text-align: left; text-decoration: none; }
+  .row .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .row .nm { font-size: 16px; font-weight: 500; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .row .mt { font-size: 12px; color: var(--sub); overflow-wrap: anywhere; }
+  .row .rt { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; flex: none; }
+  .row .rt .v { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .row.q { cursor: default; }
+  mark { background: none; color: #FFFFFF; font-weight: 700; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; white-space: nowrap; flex: none; }
+  .pill.y { background: var(--yellow); color: var(--ink); }
+  .pill.k { background: var(--black); color: #FFFFFF; }
+  .pill.w { background: #FFFFFF; color: var(--ink); }
+  .pill.lg { padding: 5px 12px; font-size: 14px; font-weight: 700; }
+  body[data-screen="summary"] .pill.k { border: 1px solid var(--line); }
+  .fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 8px 20px; font-size: 13px; text-align: left; border-bottom: 1px solid var(--line); }
+  .sec { padding: 14px 20px 8px 20px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--sub); overflow-wrap: anywhere; }
+  .none { padding: 18px 20px; font-size: 14px; }
+  .mini { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .mini.o { border: 1.5px solid #FFFFFF; }
+  .srch { padding: 0 20px 14px 20px; }
+  .srch input { width: 100%; height: 48px; padding: 0 18px; border-radius: 24px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 16px; -webkit-appearance: none; appearance: none; }
+  .srch input:focus { outline: none; border-color: var(--black); }
+  .srch input::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+  .bar { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; }
+  .bar.col { flex-direction: column; align-items: stretch; gap: 10px; }
+  body[data-screen="summary"] .bar { border-top: 1px solid var(--line); }
+  .bar .t1 { font-size: 14px; font-weight: 500; } .bar .t2 { font-size: 12px; color: #CFCFCF; }
+  .cta { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 0 20px; border-radius: 26px; background: var(--yellow); color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; flex: none; }
+  .cta.wide { width: 100%; min-height: 52px; font-size: 16px; }
+  .cta:disabled { opacity: .45; cursor: default; }
+
+  .big { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 10px 20px 14px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .big .n { font-size: 64px; font-weight: 400; line-height: 1; letter-spacing: -2px; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .big .c { font-size: 12px; font-weight: 500; }
+  .big .r { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .info { padding: 12px 20px; font-size: 14px; font-weight: 500; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .info p + p { margin-top: 6px; font-weight: 400; }
+  .info.s { font-size: 12px; font-weight: 400; color: var(--sub); border-bottom: none; }
+  .tot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px 20px 8px 20px; border-top: 1px solid var(--line); }
+  .tot .n { font-size: 44px; font-weight: 400; line-height: 1.05; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .tot .c { font-size: 12px; font-weight: 500; }
+  .yl { color: var(--yellow); }
+  .totnote { padding: 0 20px 12px 20px; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--line); }
+
+  .gate { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 20px; }
+  .f { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; }
+  .gate input, .ordf input { height: 56px; padding: 0 16px; border-radius: 16px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 20px; width: 100%; }
+  .gate input:focus, .ordf input:focus { outline: none; border-color: var(--black); }
+  .ordf { display: flex; flex-direction: column; gap: 12px; padding: 0 20px 16px 20px; }
+  @media (prefers-reduced-motion: no-preference) { body { transition: background-color .18s ease; } }
+</style>
+</head>
+<body data-screen="order">
+<div id="app"><div class="none">Loading…</div></div>
+
+<script>
+"use strict";
+const WORKER = "https://fuse-dashboard-proxy.iqlarodework.workers.dev";
+const BASE = "appcbc1CDJKyKb8db", EVENTS_TBL = "tblno1XUMyyVeA2z6";   // only used to check the PIN, the same way Show Hours does
+const REFRESH_MS = 10 * 60 * 1000;       // re-read RentalWorks every 10 minutes while the page is open
+const TICK_MS = 30 * 1000;
+
+// ════════ small helpers ════════
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = s => String(s == null ? "" : s).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  raw(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } },
+  setRaw(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const pin = () => store.raw("dash_pin");
+function hl(text, toks) {
+  text = String(text == null ? "" : text);
+  if (!toks.length) return esc(text);
+  const re = new RegExp("(" + toks.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+  return text.split(re).map((seg, i) => (i % 2 ? "<mark>" + esc(seg) + "</mark>" : esc(seg))).join("");
+}
+function clock(iso) { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+function ago(iso) {
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (!(m >= 0)) return "";
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + " h " + (m % 60) + " min ago" : Math.floor(h / 24) + " d ago";
+}
+function shortDate(s, t) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? (+m[2]) + "/" + (+m[3]) + (t ? " " + t : "") : ""; }
+
+// ════════ state ════════
+const S = { screen: "boot", order: "", data: null, model: null, filter: "all", q: "", itemKey: "", loading: false, err: "", gateMsg: "", pickMsg: "", scroll: {}, copied: "" };
+
+// ════════ model: turn RentalWorks' rows into lines, items and a status for each ════════
+// A line is "there" when staged + out covers what was ordered (so it stays right after the truck leaves).
+// Kit header lines (item class K) are containers: RentalWorks never stages the header itself, only what is under it.
+function buildModel(data) {
+  const ci = {}; (data.cols || []).forEach((c, i) => { ci[c] = i; });
+  const g = (r, k, d) => (k in ci && r[ci[k]] != null) ? r[ci[k]] : d;
+  const lines = (data.rows || []).map((r, i) => ({
+    i: i + 1, ic: String(g(r, "icode", "")), d: String(g(r, "description", "")), o: +g(r, "ordered", 0) || 0, s: +g(r, "staged", 0) || 0, out: +g(r, "out", 0) || 0,
+    p: Math.max(0, +g(r, "notYetStaged", 0) || 0), cls: String(g(r, "itemClass", "")), rt: String(g(r, "recType", "")), l: +g(r, "level", 0) || 0,
+    v: String(g(r, "vendor", "")), sub: +g(r, "subQty", 0) || 0, ih: +g(r, "inHouse", 0) || 0
+  }));
+  lines.forEach((x, k) => {
+    x.done = x.s + x.out;
+    const kids = [];
+    for (let j = k + 1; j < lines.length && lines[j].l > x.l; j++) kids.push(lines[j]);
+    const path = []; let lv = x.l;
+    for (let j = k - 1; j >= 0 && lv > 0; j--) if (lines[j].l < lv) { path.unshift(lines[j].d); lv = lines[j].l; }
+    x.par = path.join(" › ");
+    x.kidsShort = kids.filter(c => c.p > 0).length; x.kids = kids.length; x.kidLines = kids;
+    if (x.p <= 0) x.cat = x.done > x.o ? "over" : "ok";
+    else if (x.cls === "K") x.cat = !kids.length ? "kitq" : (x.kidsShort ? "kitshort" : "kitok");
+    else if (x.v || x.sub > 0) x.cat = "vendor";
+    else if (x.cls === "M") x.cat = "misc";
+    else x.cat = "short";
+  });
+  const map = new Map();
+  for (const x of lines) {
+    const key = x.ic + "|" + x.d;
+    if (!map.has(key)) map.set(key, { key, ic: x.ic, d: x.d, ih: x.ih, lines: [], o: 0, done: 0, out: 0, key1: norm(x.ic + " " + x.d), key2: "" });
+    const it = map.get(key);
+    it.lines.push(x); it.o += x.o; it.done += x.done; it.out += x.out; it.key2 += " " + norm(x.par + " " + x.v);
+  }
+  const items = [...map.values()];
+  const isKit = c => c === "kitok" || c === "kitshort" || c === "kitq";
+  for (const it of items) {
+    const pend = it.lines.filter(x => x.p > 0);
+    it.short = pend.filter(x => !isKit(x.cat)).reduce((a, x) => a + x.p, 0);
+    if (!pend.length) it.st = it.lines.some(x => x.cat === "over") ? "over" : "ok";
+    else if (pend.every(x => isKit(x.cat))) { it.st = "kit"; it.kitNote = pend.some(x => x.cat === "kitshort") ? "shortfall inside" : (pend.some(x => x.cat === "kitq") ? "contents not listed" : "contents staged"); }
+    else if (pend.every(x => x.cat === "vendor" || isKit(x.cat))) it.st = "vend";
+    else if (pend.every(x => x.cat === "misc" || isKit(x.cat))) it.st = "misc";
+    else it.st = it.lines.filter(x => !isKit(x.cat)).some(x => x.done > 0) ? "part" : "bad";
+  }
+  const counts = {}; items.forEach(it => { counts[it.st] = (counts[it.st] || 0) + 1; });
+  const phys = lines.filter(x => x.cls !== "K");                 // totals leave the kit headers out: they are never staged themselves
+  const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+  return {
+    lines, items, counts,
+    tot: { o: sum(phys, x => x.o), done: sum(phys, x => Math.min(x.done, x.o)), out: sum(lines, x => x.out), p: sum(phys, x => x.p) },
+    short: lines.filter(x => x.cat === "short"), vendor: lines.filter(x => x.cat === "vendor"), misc: lines.filter(x => x.cat === "misc"),
+    kits: lines.filter(x => isKit(x.cat)), over: lines.filter(x => x.cat === "over")
+  };
+}
+
+// ════════ worker calls ════════
+async function fetchStatus(order, fresh) {
+  const res = await fetch(`${WORKER}/rw/status?order=${encodeURIComponent(order)}${fresh ? "&fresh=1" : ""}&key=${encodeURIComponent(pin())}`, { cache: "no-store" });
+  if (res.status === 401) { const e = new Error("PIN rejected"); e.auth = true; throw e; }
+  let j = null; try { j = await res.json(); } catch (e) { j = null; }
+  if (!j || !j.ok || !Array.isArray(j.rows)) { const e = new Error((j && j.error) || ("The worker answered HTTP " + res.status + ".")); e.status = res.status; throw e; }
+  return j;
+}
+async function load(fresh) {
+  if (S.loading || !S.order) return;
+  S.loading = true; paintStat();
+  const order = S.order;
+  try {
+    const data = await fetchStatus(order, fresh);
+    if (order !== S.order) return;
+    S.data = data; S.model = buildModel(data); S.err = "";
+    store.set("pull_cache_" + order, data);
+    remember(order, data.header && data.header.description);
+    if (S.screen === "loading" || S.screen === "boot") S.screen = "order";
+  } catch (e) {
+    if (e.auth) { store.del("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; }
+    else if (order === S.order) {
+      if (!S.data) { S.screen = "pick"; S.pickMsg = e.message; }
+      else S.err = "Could not refresh: " + e.message;
+    }
+  } finally { S.loading = false; render(); }
+}
+function remember(order, desc) {
+  let rec = store.get("pull_recent", []); if (!Array.isArray(rec)) rec = [];
+  rec = [{ order, desc: desc || "" }].concat(rec.filter(r => r && r.order !== order)).slice(0, 6);
+  store.set("pull_recent", rec); store.setRaw("pull_order", order);
+  try { Object.keys(localStorage).filter(k => k.indexOf("pull_cache_") === 0 && !rec.slice(0, 3).some(r => "pull_cache_" + r.order === k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+}
+function openOrder(order) {
+  order = String(order || "").trim();
+  if (!/^\d{4,8}$/.test(order)) { S.pickMsg = "Enter the order number, digits only."; S.screen = "pick"; render(); return; }
+  const fromPick = S.screen === "pick";
+  S.order = order; S.pickMsg = ""; S.err = ""; S.q = ""; S.filter = "all"; S.itemKey = ""; S.scroll = {}; S.copied = "";
+  const saved = store.get("pull_cache_" + order, null);
+  if (saved && Array.isArray(saved.rows)) { S.data = saved; S.model = buildModel(saved); S.screen = "order"; }
+  else { S.data = null; S.model = null; S.screen = "loading"; }
+  try { history[fromPick ? "pushState" : "replaceState"]({ screen: "order" }, ""); } catch (e) {}
+  render(); load(false);
+}
+async function tryPin() {
+  const inp = $("pinInput"), v = inp ? inp.value.trim() : "";
+  if (!v) return;
+  try {
+    const res = await fetch(`${WORKER}/v0/${BASE}/${EVENTS_TBL}?maxRecords=1&fields%5B%5D=Name&key=${encodeURIComponent(v)}`);
+    if (res.status === 401) { S.gateMsg = "Wrong PIN. Try again."; render(); return; }
+    if (!res.ok) { S.gateMsg = "Connection problem (" + res.status + ")."; render(); return; }
+    store.setRaw("dash_pin", v); S.gateMsg = "";
+    boot();
+  } catch (e) { S.gateMsg = "Network error. Check the connection."; render(); }
+}
+
+// ════════ rendering (the Show Hours pattern: one function per screen, taps handled by data-act) ════════
+const IC = {
+  back: '<svg aria-hidden="true" width="22" height="10" viewBox="0 0 22 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H1M5 1 1 5l4 4"/></svg>',
+  arrow: '<svg aria-hidden="true" width="26" height="10" viewBox="0 0 26 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h24M21 1l4 4-4 4"/></svg>',
+  check: '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.5 2.3 2.3L9.5 3.5"/></svg>',
+  down: '<svg aria-hidden="true" width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1.5 5 5 5-5"/></svg>',
+  refresh: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 9a6.5 6.5 0 1 1-2-4.7M15.5 2.5v3.3h-3.3"/></svg>'
+};
+const CLS = { K: "Kit header", KI: "Kit item", KO: "Kit option", C: "Complete", CI: "Part of a complete", CO: "Complete option", I: "Item", M: "Custom / misc" };
+const ORDER = { bad: 0, part: 1, vend: 2, misc: 3, kit: 4, over: 5, ok: 6 };
+const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"));
+const app = () => $("app");
+function setScreen(name) {
+  const theme = { item: "item", missing: "missing", summary: "summary" }[name] || "order";
+  document.body.dataset.screen = theme;
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute("content", { order: "#F26419", item: "#E7524C", summary: "#0B0B0B", missing: "#CE0A1F" }[theme]);
+}
+function statTxt() { return !S.data ? "" : S.loading ? "Refreshing…" : "As of " + clock(S.data.fetchedAt) + " · " + ago(S.data.fetchedAt); }
+function paintStat() { const el = $("stat"); if (el) el.textContent = statTxt(); const r = $("refBtn"); if (r) r.classList.toggle("spin", S.loading); }
+function pcs(a) { return a.reduce((t, x) => t + x.p, 0); }
+
+function pillFor(it) {
+  if (it.st === "ok") return `<span class="pill k">${IC.check}${it.done} · ${it.o && it.out >= it.o ? "Out" : "Staged"}</span>`;
+  if (it.st === "over") return `<span class="pill k">${it.done} of ${it.o} · Over</span>`;
+  if (it.st === "kit") return `<span class="pill w">Kit${it.kitNote === "shortfall inside" ? " · short inside" : ""}</span>`;
+  if (it.st === "vend") return `<span class="pill w">${it.short} · Sub-vendor</span>`;
+  if (it.st === "misc") return `<span class="pill w">${it.short} · Custom</span>`;
+  return `<span class="pill y">${it.short} short</span>`;
+}
+function linePill(x) {
+  if (x.cat === "ok") return `<span class="pill k">${IC.check}${x.o && x.out >= x.o ? "Out" : "Staged"}</span>`;
+  if (x.cat === "over") return `<span class="pill k">Over</span>`;
+  if (x.cat === "short") return `<span class="pill y">${x.p} short</span>`;
+  if (x.cat === "vendor") return `<span class="pill w">${x.p} · Sub-vendor</span>`;
+  if (x.cat === "misc") return `<span class="pill w">${x.p} · Custom</span>`;
+  return `<span class="pill w">${x.cat === "kitshort" ? "Short inside" : x.cat === "kitq" ? "Nothing listed" : "Contents staged"}</span>`;
+}
+function itemRow(it, toks) {
+  const n = it.lines.length, kits = [...new Set(it.lines.map(x => x.par).filter(Boolean))];
+  const bits = `<span class="ic">${hl(it.ic, toks)}</span>${n > 1 ? " · " + n + " lines" : ""}${it.st === "part" ? " · " + it.done + " of " + it.o + " staged" : ""} · in house ${it.ih}`;
+  return `<button class="row" data-act="item" data-k="${esc(it.key)}"><span class="who"><span class="nm">${hl(it.d, toks)}</span><span class="mt">${bits}</span>${it.rank === 1 && kits.length ? `<span class="mt">in ${hl(kits.slice(0, 2).join(" · "), toks)}</span>` : ""}</span>${pillFor(it)}</button>`;
+}
+function lineRow(x, right) {
+  return `<button class="row" data-act="item" data-k="${esc(x.ic + "|" + x.d)}"><span class="who"><span class="nm">${esc(x.d)}</span><span class="mt">${esc(x.ic)} · line ${x.i} · in house ${x.ih}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt">${right}</span></button>`;
+}
+const inFilter = it => S.filter === "all" || (S.filter === "short" ? (it.st === "bad" || it.st === "part") : S.filter === "wait" ? (it.st === "vend" || it.st === "misc") : it.st === S.filter);
+
+function renderGate() {
+  return `<div class="gate">
+    <div class="head" style="padding:0"><h1 class="sm">Pull Status</h1><div class="sub s">${esc(S.gateMsg || "Enter the dashboard PIN once on this device.")}</div></div>
+    <label class="f">PIN<input id="pinInput" type="password" inputmode="numeric" autocomplete="off"></label>
+    <button class="cta wide" data-act="pin">Unlock ${IC.arrow}</button>
+  </div>`;
+}
+function renderPick() {
+  let rec = store.get("pull_recent", []); if (!Array.isArray(rec)) rec = [];
+  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a>${S.model ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
+    <div class="head"><h1>Pull</h1><div class="sub">Pick a RentalWorks order</div></div>
+    <div class="ordf"><label class="f">Order number<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
+      <button class="cta wide" data-act="open">Open order ${IC.arrow}</button></div>
+    ${S.pickMsg ? `<div class="info" style="border-top:1px solid var(--line)">${esc(S.pickMsg)}</div>` : ""}
+    <div class="list">${rec.length ? `<div class="sec" style="border-top:1px solid var(--line)">Recent</div>` + rec.map(r => `<button class="row" data-act="recent" data-order="${esc(r.order)}"><span class="who"><span class="nm">${esc(r.order)}</span><span class="mt">${esc(r.desc)}</span></span>${IC.arrow}</button>`).join("") : ""}</div>`;
+}
+function renderLoading() {
+  return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button></div>
+    <div class="head"><h1>${esc(S.order)}</h1><div class="sub">Reading from RentalWorks…</div></div>`;
+}
+
+// ── The order: every item on it, the ones that need pulling first ──
+function filterTabs() {
+  const c = S.model.counts, short = (c.bad || 0) + (c.part || 0), wait = (c.vend || 0) + (c.misc || 0);
+  const defs = [["all", "All", S.model.items.length], ["short", "Not staged", short], ["ok", "Staged", c.ok || 0], ["kit", "Kits", c.kit || 0]];
+  if (wait) defs.splice(2, 0, ["wait", "Waiting", wait]);
+  return defs.map(([k, l, n]) => `<button class="tab" data-act="filter" data-f="${k}"${S.filter === k ? ' aria-current="true"' : ""}><span>${l}<small>${n}</small></span><i></i></button>`).join("");
+}
+function listHtml() {
+  const toks = norm(S.q).split(" ").filter(Boolean);
+  let list = S.model.items.filter(it => inFilter(it) && toks.every(t => it.key1.includes(t) || it.key2.includes(t)));
+  list.forEach(it => { it.rank = toks.length && !toks.every(t => it.key1.includes(t)) ? 1 : 0; });
+  list.sort((a, b) => (a.rank - b.rank) || (ORDER[a.st] - ORDER[b.st]) || a.d.localeCompare(b.d));
+  if (!list.length) return `<div class="none">${toks.length ? "Nothing on this order matches that. Try fewer or different words." : "Nothing in this group."}</div>`;
+  return list.map((it, i) => (it.rank === 1 && (i === 0 || list[i - 1].rank === 0) ? `<div class="sec">Inside kits or items named like that</div>` : "") + itemRow(it, toks)).join("");
+}
+function renderOrder() {
+  const h = S.data.header || {};
+  return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button><span class="stat" id="stat"></span></div>
+    <div class="headrow"><div class="head"><h1>${esc(S.order)}</h1><div class="sub s">${esc(h.description || "")}</div></div>
+      <button class="rnd" id="refBtn" data-act="refresh" aria-label="Read again from RentalWorks">${IC.refresh}</button></div>
+    <div class="srch"><input id="q" type="search" placeholder="Search gear: true1 25, qsc yoke, hdmi" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}"></div>
+    <div class="tabs txt" role="group" aria-label="Show" id="ftabs"></div>
+    <button class="linkrow" data-act="missing"><span id="miss"></span>${IC.arrow}</button>
+    <div id="err"></div>
+    <div class="list" id="list"></div>
+    <div class="bar"><div><div class="t1" id="bart1"></div><div class="t2">Kit headers are not counted</div></div><button class="cta" data-act="summary">Summary ${IC.arrow}</button></div>`;
+}
+function paintOrder() {
+  if (S.screen !== "order" || !$("list") || !S.model) return;
+  const M = S.model, T = M.tot;
+  $("ftabs").innerHTML = filterTabs();
+  $("miss").textContent = M.short.length ? `Not staged: ${plural(M.short.length, "line")} · ${pcs(M.short)} pcs` : "Nothing waiting to be pulled";
+  $("err").innerHTML = S.err ? `<div class="info">${esc(S.err)} Showing the last copy.</div>` : "";
+  $("list").innerHTML = listHtml();
+  $("bart1").textContent = `${T.done.toLocaleString()} of ${T.o.toLocaleString()} staged · ${T.o ? Math.floor(T.done / T.o * 100) : 0}%`;
+  paintStat();
+}
+
+// ── One item: where it sits on the order, line by line ──
+function renderItem() {
+  const it = S.model.items.find(x => x.key === S.itemKey);
+  if (!it) return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button></div><div class="none">That item is no longer on the order.</div>`;
+  const kit = it.st === "kit", hc = it.d.length > 30 ? "xs" : (it.d.length > 11 ? "sm" : "");
+  let inside = "";
+  for (const x of it.lines.filter(x => x.cls === "K" && x.kids)) {
+    const shortKids = x.kidLines.filter(c => c.p > 0);
+    inside += `<div class="sec">Inside line ${x.i}: ${shortKids.length ? plural(shortKids.length, "line") + " of " + x.kids + " not fully staged" : "all " + plural(x.kids, "line") + " staged"}</div>` +
+      shortKids.map(c => lineRow(c, `<span class="v">${c.done}/${c.o}</span>${linePill(c)}`)).join("");
+  }
+  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
+    <div class="head"><h1${hc ? ` class="${hc}"` : ""}>${esc(it.d)}</h1><div class="sub s">${esc(it.ic)} · In house ${it.ih}</div></div>
+    <div class="big"><div><div class="n">${kit ? it.o : it.done}</div><div class="c">${kit ? (it.o === 1 ? "kit" : "kits") + " on this order" : "of " + it.o + " staged" + (it.out ? " · " + it.out + " out" : "")}</div></div><div class="r">${pillFor(it).replace('class="pill ', 'class="pill lg ')}</div></div>
+    <div class="list">
+      <div class="sec">${it.lines.length === 1 ? "Where it sits on this order" : "The " + it.lines.length + " lines it sits on"}</div>
+      ${it.lines.map(x => `<div class="row q"><span class="who"><span class="nm">${x.par ? esc(x.par) : "Top-level line"}</span><span class="mt">Line ${x.i} · ${esc(CLS[x.cls] || x.cls)}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt"><span class="v">${x.cls === "K" ? x.o : x.done + "/" + x.o}</span>${linePill(x)}</span></div>`).join("")}
+      ${inside}
+      ${kit ? `<div class="info s">A kit header is never staged itself. RentalWorks stages what is inside it.</div>` : ""}
+    </div>`;
+}
+
+// ── What is not staged ──
+function renderMissing() {
+  const M = S.model, by = new Map();
+  for (const x of M.short) { const k = x.par || "Top-level lines"; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  const right = x => `<span class="v">${x.p} short</span><span class="mt">${x.done} of ${x.o} staged</span>`;
+  let body = "";
+  for (const [k, ls] of by) body += `<div class="sec">${esc(k)}</div>` + ls.map(x => lineRow(x, right(x))).join("");
+  if (M.vendor.length) body += `<div class="sec">Sub-vendor gear not staged yet</div>` + M.vendor.map(x => lineRow(x, right(x))).join("");
+  if (M.misc.length) body += `<div class="sec">Custom / misc lines not staged</div>` + M.misc.map(x => lineRow(x, right(x))).join("");
+  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
+    <div class="head"><h1>${M.short.length}</h1><div class="sub">${M.short.length === 1 ? "line" : "lines"} of gear not staged · ${pcs(M.short)} pcs</div></div>
+    <div class="list" style="border-top:1px solid var(--line)">${body || `<div class="none">Every real line on this order is staged or out.</div>`}
+      <div class="info s">Kit headers are left out. They are in the Summary.</div></div>
+    <div class="bar col"><button class="cta wide" data-act="copy"${M.short.length ? "" : " disabled"}>Copy the list ${IC.arrow}</button>${S.copied ? `<div class="t2" id="copied">${esc(S.copied)}</div>` : ""}</div>`;
+}
+
+// ── Summary ──
+function renderSummary() {
+  const M = S.model, T = M.tot, h = S.data.header || {};
+  const ks = M.kits.filter(x => x.cat === "kitshort"), kq = M.kits.filter(x => x.cat === "kitq"), ko = M.kits.filter(x => x.cat === "kitok");
+  const sec = (title, arr, right) => arr.length ? `<div class="sec">${title} (${arr.length})</div>` + arr.map(x => lineRow(x, right(x))).join("") : "";
+  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
+    <div class="head"><h1>${T.o ? Math.floor(T.done / T.o * 100) : 0}%</h1><div class="sub">${T.done.toLocaleString()} of ${T.o.toLocaleString()} pcs staged${T.out ? " or out" : ""}</div></div>
+    <div class="tot"><div><div class="n${M.short.length ? " yl" : ""}">${M.short.length}</div><div class="c">lines not staged</div></div><div><div class="n">${T.out.toLocaleString()}</div><div class="c">pcs out the door</div></div><div><div class="n">${ks.length}</div><div class="c">kits short inside</div></div></div>
+    <div class="totnote">Kit header lines are left out of the count. RentalWorks stages what is inside them.</div>
+    <div class="info"><p>${esc(h.description || "")}</p><p>${esc([h.warehouse, h.status].filter(Boolean).join(" · "))}</p><p>Pick ${esc(shortDate(h.pickDate, h.pickTime))} · Start ${esc(shortDate(h.startDate, h.startTime))} · Stop ${esc(shortDate(h.stopDate, h.stopTime))}</p></div>
+    <button class="linkrow" data-act="missing"><span>${M.short.length ? `Not staged: ${plural(M.short.length, "line")} · ${pcs(M.short)} pcs` : "Nothing waiting to be pulled"}</span>${IC.arrow}</button>
+    <div class="list">
+      ${sec("Kits with a shortfall inside", ks, x => `<span class="v">${x.kidsShort} of ${x.kids}</span><span class="mt">lines short</span>`)}
+      ${sec("Kit headers with nothing listed under them", kq, x => `<span class="v">${x.p}</span><span class="mt">check in RentalWorks</span>`)}
+      ${sec("Sub-vendor gear not staged yet", M.vendor, x => `<span class="v">${x.p} short</span><span class="mt">${x.done} of ${x.o}</span>`)}
+      ${sec("Custom / misc lines not staged", M.misc, x => `<span class="v">${x.p}</span><span class="mt">${x.done} of ${x.o}</span>`)}
+      ${sec("Over-staged", M.over, x => `<span class="v">+${x.done - x.o}</span><span class="mt">${x.done} of ${x.o}</span>`)}
+      ${ko.length ? `<button class="fold" data-act="ko" aria-expanded="${!!S.showKo}"><span>${plural(ko.length, "kit header")} with everything inside staged</span>${IC.down}</button>${S.showKo ? ko.map(x => lineRow(x, `<span class="pill w">${IC.check}${x.kids} lines</span>`)).join("") : ""}` : ""}
+      <div class="info s">Read live from RentalWorks (Order Status, all ${M.lines.length} lines) through the dashboard worker. Read-only: nothing here changes RentalWorks.</div>
+    </div>
+    <div class="bar"><div><div class="t1">Re-reads every 10 minutes</div><div class="t2">while this page is open</div></div><button class="cta" data-act="refresh">Read again ${IC.arrow}</button></div>`;
+}
+
+function render() {
+  if ((S.screen === "order" || S.screen === "item" || S.screen === "missing" || S.screen === "summary") && !S.model) S.screen = S.order && S.loading ? "loading" : "pick";
+  setScreen(S.screen);
+  if (S.screen === "order" && $("list") && $("q")) { paintOrder(); return; }     // keep the search box (and the keyboard) where it is
+  const fn = { gate: renderGate, pick: renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary }[S.screen];
+  app().innerHTML = fn ? fn() : "";
+  if (S.screen === "order") paintOrder();
+}
+function go(screen, replace) {
+  S.scroll[S.screen] = window.scrollY || 0;
+  S.screen = screen;
+  const st = { screen, itemKey: S.itemKey };
+  try { if (replace) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {}
+  render();
+  window.scrollTo(0, 0);
+}
+function copyMissing() {
+  const M = S.model, h = S.data.header || {};
+  const text = `Order ${S.order} ${h.description || ""}\nNot staged as of ${clock(S.data.fetchedAt)}\n` + M.short.map(x => `${x.ic}\t${x.d}${x.par ? " (" + x.par + ")" : ""}\t${x.p} short (${x.done}/${x.o})`).join("\n");
+  const done = m => { S.copied = m; if (S.screen === "missing") render(); };
+  const fallback = () => {
+    done("Could not copy by itself. The list is selected below: copy it from there.");
+    const ta = document.createElement("textarea"); ta.value = text; ta.readOnly = true;
+    ta.style.cssText = "width:100%;height:150px;border-radius:16px;border:2px solid #FFFFFF;background:#FFFFFF;color:#1F0F05;padding:10px;font-size:13px";
+    const bar = document.querySelector(".bar.col"); if (bar) { bar.appendChild(ta); ta.select(); }
+  };
+  try { navigator.clipboard.writeText(text).then(() => done("Copied " + plural(M.short.length, "line") + "."), fallback); } catch (e) { fallback(); }
+}
+
+// ════════ taps, typing, back ════════
+let qTimer = 0;
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === "pin") tryPin();
+  else if (act === "open") openOrder(($("ordInput") || {}).value);
+  else if (act === "recent") openOrder(el.dataset.order);
+  else if (act === "orders") { S.pickMsg = ""; go("pick"); }
+  else if (act === "order") go("order");
+  else if (act === "refresh") load(true);
+  else if (act === "filter") { S.filter = el.dataset.f; paintOrder(); }
+  else if (act === "item") { S.itemKey = el.dataset.k; go("item"); }
+  else if (act === "missing") { S.copied = ""; go("missing"); }
+  else if (act === "summary") go("summary");
+  else if (act === "ko") { S.showKo = !S.showKo; render(); }
+  else if (act === "copy") copyMissing();
+  else if (act === "back") { if (history.state && history.state.screen && history.length > 1) history.back(); else go("order", true); }
+});
+document.addEventListener("input", e => { if (e.target.id === "q") { S.q = e.target.value; clearTimeout(qTimer); qTimer = setTimeout(paintOrder, 70); } });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "pinInput") tryPin();
+  else if (e.target.id === "ordInput") openOrder(e.target.value);
+  else if (e.target.id === "q") e.target.blur();
+});
+window.addEventListener("popstate", e => {
+  const st = e.state || { screen: S.model ? "order" : "pick" };
+  S.screen = st.screen; if (st.itemKey) S.itemKey = st.itemKey;
+  render();
+  window.scrollTo(0, S.scroll[S.screen] || 0);
+});
+
+// ════════ start, and the 10 minute refresh ════════
+function boot() {
+  if (!pin()) { S.screen = "gate"; render(); return; }
+  let fromUrl = ""; try { fromUrl = new URLSearchParams(location.search).get("order") || ""; } catch (e) {}
+  const order = /^\d{4,8}$/.test(fromUrl) ? fromUrl : store.raw("pull_order");
+  if (/^\d{4,8}$/.test(order)) openOrder(order); else { S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {} render(); }
+}
+const live = () => S.data && (S.screen === "order" || S.screen === "item" || S.screen === "missing" || S.screen === "summary");
+function due() { return live() && Date.now() - new Date(S.data.fetchedAt).getTime() >= REFRESH_MS; }
+setInterval(() => { if (document.hidden) return; if (due()) load(false); else paintStat(); }, TICK_MS);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (due()) load(false); else paintStat(); } });
+boot();
+</script>
+</body>
+</html>
