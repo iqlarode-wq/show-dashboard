@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed) -->
+<!-- build: 2026-12-03 p2.1 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -182,7 +182,7 @@ const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"))
 // ════════ state ════════
 // crew: a crew code when this device came in on a crew link (then there is no PIN and only that link's orders).
 const S = { screen: "boot", order: "", data: null, model: null, view: "items", shortOnly: false, q: "", itemKey: "", loading: false, err: "", gateMsg: "", pickMsg: "",
-  scroll: {}, copied: "", crew: "", crewInfo: null, deal: null, diff: null, deptOpen: {}, missOpen: {}, showDone: false, showKo: false, everyLine: false,
+  scroll: {}, copied: "", crew: "", crewInfo: null, deal: null, dealFresh: false, diff: null, deptOpen: {}, missOpen: {}, showDone: false, showKo: false, everyLine: false,
   links: null, linkSel: {}, newLink: null, linkMsg: "", revokeAsk: "", checking: false };
 const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
 
@@ -315,7 +315,7 @@ async function load(fresh) {
     keepVerdict(order, S.model, data);
     remember(order, data.header && data.header.description);
     if (S.screen === "loading" || S.screen === "boot") S.screen = "order";
-    if (!S.deal || !S.deal.orders.some(o => o.order === order)) loadDeal(order);
+    if (!S.dealFresh || !S.deal || !S.deal.orders.some(o => o.order === order)) loadDeal(order);   // the saved list shows at once; it is re-read once per visit
   } catch (e) {
     if (e.auth) authFail();
     else if (order === S.order) {
@@ -326,16 +326,23 @@ async function load(fresh) {
 }
 // The other orders on the same RentalWorks deal. Quiet: if it fails the page simply has no "This show" list.
 async function loadDeal(order) {
-  try { const d = await getJson(`/rw/deal?order=${encodeURIComponent(order)}`); if (Array.isArray(d.orders)) { S.deal = d; store.set("pull_deal", d); if (S.screen === "pick" || S.screen === "links") render(); } } catch (e) {}
+  try {
+    const d = await getJson(`/rw/deal?order=${encodeURIComponent(order)}`);
+    if (!Array.isArray(d.orders)) return;
+    S.deal = d; S.dealFresh = true;
+    if (!S.crew) store.set("pull_deal", d);                   // a crew link only ever sees its own orders: never keep that short list as the show
+    if (S.screen === "pick" || S.screen === "links") render();
+    if (S.screen === "pick") checkAll();                      // the Orders screen was opened before this answer came back
+  } catch (e) {}
 }
 const isDone = o => /^(complete|closed|cancel)/i.test((o && o.status) || "");
 function dealOrders() { return S.deal ? S.deal.orders.filter(o => !S.crew || (S.crewInfo && S.crewInfo.orders.includes(o.order))) : []; }
-// Fill in the verdict for the show's other open orders (at most four), one after the other.
+// Fill in the verdict for the show's other open orders (at most six a visit), one after the other.
 async function checkAll() {
   if (S.checking || !S.deal) return;
   S.checking = true; if (S.screen === "pick") render();
   const v = store.get("pull_verdicts", {});
-  const todo = dealOrders().filter(o => !isDone(o) && !(v[o.order] && Date.now() - new Date(v[o.order].at).getTime() < REFRESH_MS)).slice(0, 4);
+  const todo = dealOrders().filter(o => !isDone(o) && !(v[o.order] && Date.now() - new Date(v[o.order].at).getTime() < REFRESH_MS)).slice(0, 6);
   for (const o of todo) {
     try { const data = await fetchStatus(o.order, false); keepVerdict(o.order, buildModel(data), data); store.set("pull_cache_" + o.order, data); trimCache(); }
     catch (e) { if (e.auth) { authFail(); break; } }
