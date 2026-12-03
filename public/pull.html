@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2.7 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable) -->
+<!-- build: 2026-12-03 p2.8 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -928,6 +928,7 @@ function renderChanges() {
 function renderLinks() {
   let orders = S.deal ? S.deal.orders.filter(o => !isDone(o)) : [];
   if (S.order && !orders.some(o => o.order === S.order)) orders = [{ order: S.order, description: (S.data && S.data.header && S.data.header.description) || "" }].concat(orders);
+  orders = orders.slice().sort((x, y) => Number(x.order) - Number(y.order));        // p2.8: oldest first, the same order as the Orders screen
   const short = mdy;
   const nl = S.newLink;
   const days = `<div class="sec">How long it lasts</div><div class="tabs txt" role="group" aria-label="How long the link lasts" style="border-top:none">` +
