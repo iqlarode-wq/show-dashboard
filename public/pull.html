@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p3.3 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one) -->
+<!-- build: 2026-12-03 p3.4 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -294,6 +294,7 @@ const S = { screen: "boot", order: "", data: null, model: null, view: "items", s
   scroll: {}, copied: "", crew: "", crewInfo: null, deal: null, dealFresh: false, diff: null, deptOpen: {}, missOpen: {}, showDone: false, showKo: false, everyLine: false, missView: "house",
   links: null, linkSel: {}, newLink: null, linkMsg: "", revokeAsk: "", checking: false,
   wh: "", set: [], showWait: "", dealSeq: 0,
+  waitFull: false,                                            // p3.4: the "10 to 15 seconds" screen, held back for the first half second of a read
   dealAt: 0, dealBusy: false, dealErr: "", dealAsk: "", linkCopied: 0,     // p3.2: when the list on screen was saved, a re-read in flight (and for which order), a re-read that failed; "Copied" on the button
   sendAsk: false, sending: false, sendMsg: "", linkDays: 14 };     // p2.7: the "send these to crew?" question on Orders; how long a new link lasts          // p2.6: the warehouse filter on Orders, the orders picked to swipe between, a show being read
 const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
@@ -785,7 +786,7 @@ function renderPick() {
   const whs = whList(all, verd), wh = whs.length > 1 && whs.some(x => x[0] === S.wh) ? S.wh : "";
   const mine = wh ? all.filter(o => whName(o, verd) === wh) : all;
   const open = mine.filter(o => !done(o)), closed = mine.filter(done);
-  const canPick = open.length > 1;
+  const canPick = open.length > (S.crew ? 2 : 1);              // p3.4: on a crew link for two orders the tick boxes were noise; a tap opens the order
   pickableNow = canPick ? open.map(o => o.order) : []; pickedNow = pickableNow.filter(o => S.set.includes(o));
   const meta = o => [shortDesc(o.description || o.desc || (verd[o.order] && verd[o.order].desc) || ""), whs.length > 1 && !wh ? whName(o, verd) : "", o.status && !done(o) ? "" : o.status].filter(Boolean).join(" · ");
   const inner = o => `<span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc(meta(o))}</span></span>${verdictPill(o.order)}`;
@@ -842,15 +843,18 @@ function renderPick() {
   // p3.2: while a show is being read for the first time on this phone: say how long it takes, offer the one order known to be on it,
   // and show no other show's orders (the recording: "Recent: 373978", another show's order, sat under this show's name).
   const recent = S.showWait ? [] : rec.filter(r => !shown.has(r.order));
-  const waitInfo = S.showWait ? `<div class="info" role="status" style="border-top:1px solid var(--line)"><p>This can take 10 to 15 seconds for a big show.</p><p>After the first time, this phone keeps the list and opens it at once.</p></div>` : "";
-  const waitRow = S.showWait ? `<button class="row" data-act="recent" data-order="${esc(S.showWait)}"><span class="who"><span class="nm">${esc(S.showWait)}</span><span class="mt">Open this order while the list loads</span></span>${verdictPill(S.showWait)}</button>` : "";
+  // p3.4: for the first half second only the line under "Orders" says it is reading. The worker's saved copy usually arrives inside
+  // that time (live: 0.36 s), and the full waiting screen used to flash for a moment before the list replaced it.
+  const quiet = !!S.showWait && !S.waitFull;
+  const waitInfo = S.showWait && !quiet ? `<div class="info" role="status" style="border-top:1px solid var(--line)"><p>This can take 10 to 15 seconds for a big show.</p><p>After the first time, this phone keeps the list and opens it at once.</p></div>` : "";
+  const waitRow = S.showWait && !quiet ? `<button class="row" data-act="recent" data-order="${esc(S.showWait)}"><span class="who"><span class="nm">${esc(S.showWait)}</span><span class="mt">Open this order while the list loads</span></span>${verdictPill(S.showWait)}</button>` : "";
   const lists = show || recent.length || tabs || waitRow;
   const entry = `<div class="ordf"${lists ? ' style="padding-top:16px"' : ""}><label class="f">${lists ? "Another order number" : "Order number"}<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
       ${msg("entry")}<button class="${bar ? "mini o wide" : "cta wide"}" data-act="open">Open order ${IC.arrow}</button></div>`;
   return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a>${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
     <div class="head"><h1>Orders</h1><div class="sub">${sub(showName || "Pick a RentalWorks order")}</div></div>
     ${tabs}${msg("top")}${waitInfo}
-    ${lists ? "" : entry}
+    ${lists || quiet ? "" : entry}
     <div class="list"${lists && !tabs && !waitInfo ? ' style="border-top:1px solid var(--line)"' : ""}>${show}${waitRow}${recent.length ? `<div class="sec">${show || tabs ? "Other recent orders" : "Recent"}</div>` + recent.map(orow).join("") : ""}
       ${(S.model || S.deal) && !S.showWait ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
       ${lists ? entry : ""}</div>${bar}`;
@@ -921,7 +925,8 @@ function renderOrder() {
     <div id="err"></div>
     <div class="colh" aria-hidden="true"><span>Item</span><span>I-code</span><span id="colLn">Lines</span><span>Staged</span><span>In house</span><span>Status</span></div>
     <div class="list" id="list"></div>
-    <div class="bar"><div><div class="t1" id="bart1"></div><div class="t2" id="bart2"></div><div class="t3" id="rem"></div></div><button class="cta" data-act="summary">Summary ${IC.arrow}</button></div>`;
+    <div class="bar" id="obar"><div><div class="t1" id="bart1"></div><div class="t2" id="bart2"></div><div class="t3" id="rem"></div></div><button class="cta" id="sumY" data-act="summary">Summary ${IC.arrow}</button>${S.crew ? `
+      <div class="pair" id="opair" hidden><button class="mini o" data-act="summary">Summary</button><button class="cta" id="pullBtn" data-act="missing"><span id="pullTxt"></span>${IC.arrow}</button></div>` : ""}</div>`;
 }
 function paintOrder() {
   if (S.screen !== "order" || !$("list") || !S.model) return;
@@ -940,6 +945,13 @@ function paintOrder() {
   $("bart1").textContent = M.closed ? "Complete in RentalWorks" : `${T.done.toLocaleString()} of ${T.o.toLocaleString()} ${T.out + T.in ? "staged or out" : "staged"} \u00B7 ${T.o ? Math.floor(T.done / T.o * 100) : 0}%`;
   $("bart2").textContent = M.closed ? "no staged or out counts to follow" : (shipTxt(h) || "kit headers not counted");
   $("rem").textContent = shipFixShort(h);
+  // p3.4: crew open an order to pull what is missing, so with gear still to pull that list is their yellow button, in the words the line
+  // under the headline already uses ("5 pcs to pull"); Summary is the outline beside it. With nothing to pull, and for the PM, Summary keeps the yellow.
+  if ($("opair")) {
+    const pull = !!S.crew && !M.closed && M.short.length > 0;
+    $("obar").classList.toggle("col", pull); $("opair").hidden = !pull; $("sumY").hidden = pull;
+    if (pull) { $("pullTxt").textContent = `${pcs(M.short)} pcs to pull`; $("pullBtn").setAttribute("aria-label", `${pcs(M.short)} pcs to pull. Opens the list: ${plural(M.short.length, "line")} not staged.`); }     // starts with the words on the button (WCAG 2.5.3)
+  }
   paintStat();
 }
 
@@ -1335,6 +1347,7 @@ async function boot() {
   const key = ORDER_RE.test(show) ? show : ORDER_RE.test(last) ? last : (S.deal && ORDER_RE.test(S.deal.order) ? S.deal.order : "");
   if (key && !(S.deal && S.deal.orders.some(o => o.order === key)) && !dealUse(key)) { S.deal = null; S.showWait = key; }     // p3.2: any show this phone has kept opens at once
   S.dealBusy = !!key;                                         // loadDeal below is about to ask
+  if (S.showWait) { S.waitFull = false; setTimeout(() => { if (S.showWait && !S.waitFull) { S.waitFull = true; if (onOrders()) render(); } }, 500); }
   S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {}
   render();
   if (key) { loadDeal(key, true); if (S.deal) checkAll(); }
