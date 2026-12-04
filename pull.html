@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p2.9 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading) -->
+<!-- build: 2026-12-03 p3.0 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -170,6 +170,41 @@
   .bar .pair .mini { font-size: 14px; }
   .bar .t2.yl { color: var(--yellow); }
   .bar .lnk { min-height: 44px; padding: 0 10px; font-size: 13px; font-weight: 500; color: #FFFFFF; text-decoration: underline; text-underline-offset: 3px; }
+  /* ════════ p3.0: the laptop layout (design review 2026-12-03, proposal A). Everything in this block is inside
+     min-width: 960px except the three lines that keep the new pieces out of sight on a phone. ════════ */
+  #side, .cols, .colh { display: none; }
+  @media (min-width: 960px) {
+    #app { max-width: 1040px; }
+    .gate { width: 100%; max-width: 520px; margin: 0 auto; }
+    /* Orders: a pane of its own on the left. It is always the orange screen, whatever colour the main pane is. */
+    body.panes #side { display: flex; flex-direction: column; position: fixed; left: 0; top: 0; bottom: 0; width: 380px; overflow-y: auto; z-index: 2;
+      --bg: #F26419; --fg: #1F0F05; --disp: #FFFFFF; --line: rgba(255,255,255,.4); --sub: #1F0F05;
+      background: var(--bg); color: var(--fg); border-right: 1px solid rgba(255,255,255,.4); }
+    body.panes #side .row input[type="checkbox"] { accent-color: var(--black); }
+    body.panes #side .pill.k { border: none; }
+    body.panes #side .bar { border-top: none; }
+    body.panes #app { margin: 0 0 0 380px; }
+    body.panes #app .top .back[data-act="orders"] { visibility: hidden; }      /* the list it goes back to is already on the left */
+    /* The gear list as a table: item, I-code, lines, staged of ordered, in house, status. One line per row. */
+    .colh { display: grid; position: sticky; top: 0; z-index: 1; padding: 9px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; }
+    .colh, #list .row:not(.dep) { grid-template-columns: minmax(0, 1fr) 96px 52px 96px 76px 168px; gap: 0 16px; align-items: center; }
+    .colh span:nth-child(n+3):nth-child(-n+5), .colh span:last-child { text-align: right; }
+    #list .row:not(.dep) { display: grid; min-height: 40px; padding-top: 5px; padding-bottom: 5px; }
+    #list .row:not(.dep) .who { position: relative; }
+    #list .row:not(.dep) .nm { font-size: 14px; -webkit-line-clamp: 1; }
+    #list .row.kit .nm { font-size: 14px; }
+    #list .row:not(.dep) .mt:not(.in) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* said, not shown: the columns show it */
+    #list .row .cols { display: contents; }
+    #list .row .c { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #list .row .c.n { text-align: right; }
+    #list .row:not(.dep) > .pill, #list .row:not(.dep) > .rt { justify-self: end; }
+    #list .row .rt .v { display: none; }
+  }
+  #list .row .mt.vn { display: none; }                         /* the vendor's name on its own: only the table needs it, the phone's second line already says it */
+  @media (min-width: 960px) { #list .row .mt.vn { display: block; } }
+  /* A very wide and tall window is a big screen: draw the page larger, as the dashboard does. Not on a short window: there the rows matter more. */
+  @media (min-width: 1700px) and (min-height: 1000px) { body { zoom: 1.1; min-height: calc(100dvh / 1.1); } #app { min-height: calc(100dvh / 1.1); } }
+  @media (min-width: 2000px) and (min-height: 1200px) { body { zoom: 1.2; min-height: calc(100dvh / 1.2); } #app { min-height: calc(100dvh / 1.2); } }
   @keyframes nx { from { transform: translateX(26px); opacity: .3; } }
   @keyframes pv { from { transform: translateX(-26px); opacity: .3; } }
   @media (prefers-reduced-motion: no-preference) {
@@ -180,6 +215,7 @@
 </style>
 </head>
 <body data-screen="order">
+<aside id="side" aria-label="Orders"></aside>
 <main id="app"><div class="none">Loading…</div></main>
 
 <script>
@@ -431,12 +467,12 @@ async function loadDeal(order, loud) {
     if (!Array.isArray(d.orders)) throw new Error("the worker sent no order list");
     S.deal = d; S.dealFresh = true; S.showWait = "";
     if (!S.crew) store.set("pull_deal", d);                   // a crew link only ever sees its own orders: never keep that short list as the show
-    if (S.screen === "pick" || S.screen === "links") render();
-    if (S.screen === "pick") checkAll();                      // the Orders screen was opened before this answer came back
+    if (onOrders() || S.screen === "links") render();
+    if (onOrders()) checkAll();                      // the Orders screen was opened before this answer came back
   } catch (e) {
     if (my !== S.dealSeq) return;
     if (loud && e.auth) { authFail(); render(); return; }
-    if (S.showWait) { S.pickMsg = `Could not read this show's orders (${e.message}). Open order ${S.showWait} by number below.`; S.pickAt = "top"; S.showWait = ""; if (S.screen === "pick") render(); }
+    if (S.showWait) { S.pickMsg = `Could not read this show's orders (${e.message}). Open order ${S.showWait} by number below.`; S.pickAt = "top"; S.showWait = ""; if (onOrders()) render(); }
   }
 }
 const isDone = o => /^(complete|closed|cancel)/i.test((o && o.status) || "");
@@ -450,14 +486,14 @@ async function checkAll() {
   const v = store.get("pull_verdicts", {}), now = Date.now();
   const todo = dealOrders().filter(o => !isDone(o) && !(v[o.order] && now - new Date(v[o.order].at).getTime() < REFRESH_MS) && !(tried[o.order] && now - tried[o.order] < 120000)).slice(0, 10);
   if (!todo.length) return;
-  S.checking = true; if (S.screen === "pick") render();
+  S.checking = true; if (onOrders()) render();
   for (const o of todo) {
     tried[o.order] = Date.now();
     try { const data = await fetchStatus(o.order, false); keepVerdict(o.order, buildModel(data), data); store.set("pull_cache_" + o.order, data); trimCache(); }
     catch (e) { if (e.auth) { authFail(); break; } }
-    if (S.screen === "pick") render();
+    if (onOrders()) render();
   }
-  S.checking = false; if (S.screen === "pick") render();
+  S.checking = false; if (onOrders()) render();
 }
 function trimCache() {
   const rec = store.get("pull_recent", []); const keep = new Set((Array.isArray(rec) ? rec : []).slice(0, 3).map(r => "pull_cache_" + r.order)); keep.add("pull_cache_" + S.order);
@@ -548,7 +584,7 @@ async function tryPin() {
 // Crew links (PIN only): list, make, switch off.
 async function loadLinks() {
   try { const j = await getJson("/rw/crew"); S.links = j.codes || []; S.linkMsg = ""; } catch (e) { if (e.auth) authFail(); else S.linkMsg = "Could not read the crew links: " + e.message; }
-  if (S.screen === "links" || S.screen === "gate" || (S.screen === "pick" && S.sendAsk)) render();
+  if (S.screen === "links" || S.screen === "gate" || (onOrders() && S.sendAsk)) render();
 }
 async function postLinks(qs, body) {
   const res = await fetch(`${WORKER}/rw/crew?${qs ? qs + "&" : ""}${auth()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -571,12 +607,12 @@ async function makeLink(batch) {
     S.links = j.codes || []; S.newLink = { code: j.code, link: j.link, orders }; S.linkMsg = ""; made = true;
   } catch (e) { if (e.auth) authFail(); else if (batch) S.sendMsg = "Could not make the link: " + e.message; else S.linkMsg = "Could not make the link: " + e.message; }
   S.sending = false;
-  if (made && batch && S.screen === "pick") { S.sendAsk = false; S.sendMsg = ""; S.linkSel = {}; orders.forEach(o => { S.linkSel[o] = true; }); S.revokeAsk = ""; go("links"); }   // the link, with Copy and Share
+  if (made && batch && onOrders()) { S.sendAsk = false; S.sendMsg = ""; S.linkSel = {}; orders.forEach(o => { S.linkSel[o] = true; }); S.revokeAsk = ""; go("links"); }   // the link, with Copy and Share
   else render();
 }
 const mdy = d => new Date(d).toLocaleDateString([], { month: "numeric", day: "numeric" });
 function openLinks() {                                        // the Crew links screen, starting from the picked orders (or the order on screen)
-  S.linkSel = {}; (S.screen === "pick" && pickedNow.length ? pickedNow : S.order ? [S.order] : []).forEach(o => { S.linkSel[o] = true; });
+  S.linkSel = {}; (onOrders() && pickedNow.length ? pickedNow : S.order ? [S.order] : []).forEach(o => { S.linkSel[o] = true; });
   S.sendAsk = false; S.sendMsg = ""; S.newLink = null; S.linkMsg = ""; S.revokeAsk = ""; S.links = null; go("links"); loadLinks();
 }
 async function revokeLink(code) {
@@ -641,12 +677,14 @@ function linePill(x) {
 function itemRow(it, toks) {
   const n = it.lines.length, kits = [...new Set(it.lines.map(x => x.par).filter(Boolean))];
   const bits = `<span class="ic">${hl(it.ic, toks)}</span>${n > 1 ? " · " + n + " lines" : ""}${it.st === "part" ? " · " + it.done + " of " + it.o + " staged" : ""} · in house ${it.ih}`;
-  return `<button class="row" data-act="item" data-k="${esc(it.key)}"><span class="who"><span class="nm">${hl(it.d, toks)}</span><span class="mt">${bits}</span>${it.rank === 1 && kits.length ? `<span class="mt">in ${hl(kits.slice(0, 2).join(" · "), toks)}</span>` : ""}</span>${pillFor(it)}</button>`;
+  const blank = it.st === "kit" || it.st === "closed";
+  const cols = `<span class="cols" aria-hidden="true"><span class="c">${hl(it.ic, toks)}</span><span class="c n">${n > 1 ? n : ""}</span><span class="c n">${blank ? "" : it.done + " / " + it.o}</span><span class="c n">${it.st === "kit" ? "" : it.ih}</span></span>`;
+  return `<button class="row" data-act="item" data-k="${esc(it.key)}"><span class="who"><span class="nm">${hl(it.d, toks)}</span><span class="mt">${bits}</span>${it.rank === 1 && kits.length ? `<span class="mt in">in ${hl(kits.slice(0, 2).join(" · "), toks)}</span>` : ""}</span>${cols}${pillFor(it)}</button>`;
 }
 // One line of the order. indent: levels to step in (pull sheet and kit contents).
 function lineRow(x, right, indent, toks) {
   const kit = x.hdr;
-  return `<button class="row${kit ? " kit" : ""}" data-act="item" data-k="${esc(x.key)}"${indent ? ` style="padding-left:${20 + 16 * Math.min(indent, 4)}px"` : ""}><span class="who"><span class="nm">${hl(x.d, toks || [])}</span><span class="mt">${hl(x.ic, toks || [])} · line ${x.i}${kit ? "" : " · in house " + x.ih}${x.v ? " · " + esc(x.v) : ""}</span></span><span class="rt">${right}</span></button>`;
+  return `<button class="row${kit ? " kit" : ""}" data-act="item" data-k="${esc(x.key)}"${indent ? ` style="padding-left:${20 + 16 * Math.min(indent, 4)}px"` : ""}><span class="who"><span class="nm">${hl(x.d, toks || [])}</span><span class="mt">${hl(x.ic, toks || [])} · line ${x.i}${kit ? "" : " · in house " + x.ih}${x.v ? " · " + esc(x.v) : ""}</span>${x.v ? `<span class="mt in vn">${esc(x.v)}</span>` : ""}</span><span class="cols" aria-hidden="true"><span class="c">${hl(x.ic, toks || [])}</span><span class="c n">${x.i}</span><span class="c n">${kit || x.cat === "closed" ? "" : x.done + " / " + x.o}</span><span class="c n">${kit ? "" : x.ih}</span></span><span class="rt">${right}</span></button>`;
 }
 const lineRight = x => `${x.hdr || x.cat === "closed" ? "" : `<span class="v">${x.done}/${x.o}</span>`}${linePill(x)}`;
 const needs = c => c === "short" || c === "vendor" || c === "misc";
@@ -707,7 +745,7 @@ function renderPick() {
   // "Send to crew" asks one thing in place: make a 14-day link for exactly these, or customize (other orders, another length).
   // If a link for exactly these orders is already in use, that one is offered again instead of making a second.
   const nP = pickedNow.length, these = nP === 1 ? "this order" : "these " + nP;
-  const count = `<div class="t1">${nP} picked</div><div class="t2">${nP > 1 ? "swipe between them" : "tick another to swipe"}</div>`;
+  const count = `<div class="t1">${nP} picked</div><div class="t2">${WIDE.matches ? (nP > 1 ? "arrow keys move between them" : "tick another to move between them") : nP > 1 ? "swipe between them" : "tick another to swipe"}</div>`;
   const viewBtn = `<button class="cta" data-act="viewset">View${nP > 1 ? " " + nP : ""} ${IC.arrow}</button>`;
   let bar = "";
   if (nP && S.crew) bar = `<div class="bar"><div role="status">${count}</div><span class="barbtns"><button class="lnk" data-act="pickclear">Clear</button>${viewBtn}</span></div>`;
@@ -808,6 +846,7 @@ function renderOrder() {
       <label class="tog${S.shortOnly ? " on" : ""}" id="sotog"><input type="checkbox" id="shortOnly"${S.shortOnly ? " checked" : ""}>${IC.check}<span id="sotxt">Short only</span></label></div>
     <div class="tabs txt" role="group" aria-label="View" id="vtabs"></div>
     <div id="err"></div>
+    <div class="colh" aria-hidden="true"><span>Item</span><span>I-code</span><span id="colLn">Lines</span><span>Staged</span><span>In house</span><span>Status</span></div>
     <div class="list" id="list"></div>
     <div class="bar"><div><div class="t1" id="bart1"></div><div class="t2" id="bart2"></div><div class="t3" id="rem"></div></div><button class="cta" data-act="summary">Summary ${IC.arrow}</button></div>`;
 }
@@ -823,6 +862,7 @@ function paintOrder() {
   $("miss").textContent = missTxt(M);
   $("err").innerHTML = S.err ? `<div class="info">${esc(S.err)} Showing the last copy.</div>` : "";
   $("list").innerHTML = listHtml();
+  if ($("colLn")) $("colLn").textContent = S.view === "items" ? "Lines" : "Line";
   $("bart1").textContent = M.closed ? "Complete in RentalWorks" : `${T.done.toLocaleString()} of ${T.o.toLocaleString()} ${T.out + T.in ? "staged or out" : "staged"} \u00B7 ${T.o ? Math.floor(T.done / T.o * 100) : 0}%`;
   $("bart2").textContent = M.closed ? "no staged or out counts to follow" : (shipTxt(h) || "kit headers not counted");
   $("rem").textContent = shipFixShort(h);
@@ -950,21 +990,40 @@ function renderLinks() {
 }
 
 const NEEDS_MODEL = { order: 1, item: 1, missing: 1, summary: 1, changes: 1, links: 1 };
+// ── p3.0: the laptop layout. From 960 px wide the Orders list lives in a pane on the left (#side) and stays there; the order,
+// an item, the summary and the rest open beside it in #app. The screens and their rules are the same ones the phone uses:
+// "pick" simply has nothing of its own to show in the main pane, because its list is already on the left. ──
+const WIDE = window.matchMedia ? window.matchMedia("(min-width: 960px)") : { matches: false };
+let sideOn = false;
+const onOrders = () => S.screen === "pick" || sideOn;          // is the Orders list on screen?
+function sideWanted() { return !!WIDE.matches && !{ boot: 1, gate: 1, ended: 1 }[S.screen] && (!S.crew || !!(S.crewInfo && Array.isArray(S.crewInfo.orders) && S.crewInfo.orders.length > 1)); }
+function paintSide() {
+  const el = $("side"); if (!el) return;
+  sideOn = sideWanted(); document.body.classList.toggle("panes", sideOn);
+  const html = sideOn ? renderPick() : "";
+  if (el._h !== html) { el._h = html; el.innerHTML = html; }
+}
+function renderPickMain() {
+  const n = dealOrders().filter(o => !isDone(o)).length;
+  return `<div class="head" style="padding-top:calc(64px + env(safe-area-inset-top))"><h1 class="sm">Pick an order</h1><div class="sub s">${n ? plural(n, "open order") + " on the left. Tick several to move between them with the arrow keys." : "Type an order number on the left."}</div></div>`;
+}
 function render() {
   if (NEEDS_MODEL[S.screen] && !S.model && !(S.screen === "links" && S.deal && !S.crew)) S.screen = S.order && S.loading ? "loading" : "pick";
   if (S.screen === "links" && S.crew) S.screen = "order";
   setScreen(S.screen);
-  if (S.screen === "order" && $("list") && $("q")) { paintOrder(); return; }     // keep the search box (and the keyboard) where it is
-  const fn = { gate: renderGate, ended: renderEnded, pick: renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks }[S.screen];
   const oi = $("ordInput"), typed = oi ? oi.value : "";     // Orders redraws itself as the checks come in: keep what is being typed
-  const fm = drawn === S.screen ? focusMark() : null;       // p2.7: and keep keyboard focus on the same control (a tick box, a tab, a button)
+  const fm = focusMark();                                    // p2.7: and keep keyboard focus on the same control (a tick box, a tab, a button)
+  const keep = fm && (fm.side || drawn === S.screen) ? fm : null;
+  const back = () => { if (typed) { const n = $("ordInput"); if (n && !n.value) n.value = typed; } focusBack(keep); };
+  paintSide();
+  if (S.screen === "order" && $("list") && $("q")) { paintOrder(); back(); return; }     // keep the search box (and the keyboard) where it is
+  const fn = { gate: renderGate, ended: renderEnded, pick: sideOn ? renderPickMain : renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks }[S.screen];
   const moved = drawn !== "" && drawn !== S.screen;          // p2.9: a different screen from the one before
   app().innerHTML = fn ? fn() : "";
   drawn = S.screen;
   if (S.screen === "order") paintOrder();
-  if (S.screen === "pick" && typed) { const n = $("ordInput"); if (n) n.value = typed; }
-  focusBack(fm);
-  if (moved) focusHead();
+  back();
+  if (moved && !(keep && keep.side)) focusHead();
 }
 // p2.9: a new screen starts at its heading. Without this, focus stayed on a control that no longer exists, so a keyboard or
 // screen-reader user began the new screen from nowhere. The heading is not a control: it takes focus quietly (no ring) and the next Tab goes on from it.
@@ -976,15 +1035,17 @@ function focusHead() {
 // A screen is redrawn whole. Without this a keyboard or screen-reader user is thrown back to the top of the page after every tick.
 let drawn = "";
 function focusMark() {
-  const a = document.activeElement, root = app();
-  if (!a || !root || a === document.body || !root.contains(a)) return null;
-  return { id: a.id, tag: a.tagName, ds: Object.assign({}, a.dataset) };
+  const a = document.activeElement, root = app(), side = $("side");
+  if (!a || !root || a === document.body) return null;
+  const inSide = !!side && side.contains(a);
+  if (!inSide && !root.contains(a)) return null;
+  return { id: a.id, tag: a.tagName, ds: Object.assign({}, a.dataset), side: inSide };
 }
 function focusBack(m) {
   if (!m) return;
   let el = m.id ? $(m.id) : null;
   const ks = Object.keys(m.ds);
-  if (!el && ks.length) el = [...app().querySelectorAll(m.tag)].find(e => ks.every(k => e.dataset[k] === m.ds[k])) || null;
+  if (!el && ks.length) el = [...((m.side && $("side")) || app()).querySelectorAll(m.tag)].find(e => ks.every(k => e.dataset[k] === m.ds[k])) || null;
   if (el && el !== document.activeElement) { try { el.focus({ preventScroll: true }); } catch (e) {} }
 }
 const focusOn = sel => { const el = document.querySelector(sel); if (el) { try { el.focus({ preventScroll: true }); } catch (e) {} } };
@@ -1070,7 +1131,16 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("keydown", e => {
   if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && S.screen === "order" && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) { stepOrder(e.key === "ArrowRight" ? 1 : -1); return; }
-  if (e.key === "Escape" && S.screen === "pick" && S.sendAsk) { S.sendAsk = false; S.sendMsg = ""; render(); focusOn('.bar [data-act="sendask"]'); return; }
+  if (e.key === "Escape" && onOrders() && S.sendAsk) { S.sendAsk = false; S.sendMsg = ""; render(); focusOn('.bar [data-act="sendask"]'); return; }
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
+  if (e.key === "/" && S.screen === "order" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { const q = $("q"); if (q) { e.preventDefault(); q.focus(); q.select(); } return; }
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && S.screen === "order" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const rows = [...document.querySelectorAll("#list .row")], i = rows.indexOf(document.activeElement), onQ = e.target && e.target.id === "q", down = e.key === "ArrowDown";
+    if (!rows.length || (i < 0 && !onQ)) return;              // only from the search box or a row: anywhere else the arrows still scroll the page
+    const next = onQ ? (down ? rows[0] : null) : (rows[i + (down ? 1 : -1)] || (down ? null : $("q")));
+    if (next) { e.preventDefault(); next.focus(); }
+    return;
+  }
   if (e.key !== "Enter") return;
   if (e.target.id === "pinInput") tryPin();
   else if (e.target.id === "ordInput") openOrder(e.target.value);
@@ -1105,7 +1175,7 @@ window.addEventListener("popstate", e => {
   if (st.itemKey) S.itemKey = st.itemKey;
   render();
   window.scrollTo(0, S.scroll[S.screen] || 0);
-  if (moved) load(false); else if (S.screen === "pick") checkAll();
+  if (moved) load(false); else if (onOrders()) checkAll();
 });
 
 // ════════ start, and the 10 minute refresh ════════
@@ -1149,9 +1219,10 @@ async function boot() {
 }
 const live = () => S.data && NEEDS_MODEL[S.screen];
 function due() { return live() && Date.now() - new Date(S.data.fetchedAt).getTime() >= REFRESH_MS; }
-const beat = () => { if (document.hidden) return; if (S.screen === "pick") checkAll(); else if (due()) load(false); else paintStat(); };     // Orders keeps its verdicts fresh too
+const beat = () => { if (document.hidden) return; if (onOrders()) checkAll(); if (S.screen !== "pick") { if (due()) load(false); else paintStat(); } };     // Orders keeps its verdicts fresh too
 setInterval(beat, TICK_MS);
 document.addEventListener("visibilitychange", beat);
+if (WIDE.addEventListener) WIDE.addEventListener("change", () => { if (S.screen !== "boot") render(); });     // crossing 960 px: the list moves into or out of its pane
 boot();
 // Offline copy: the same script the dashboard and Show Hours use. It keeps this page's shell on the phone so it opens with no signal;
 // the page then shows its last saved read. It never keeps or serves RentalWorks data.
