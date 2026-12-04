@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p3.4 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second) -->
+<!-- build: 2026-12-04 p3.5 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -139,6 +139,39 @@
   .two { display: flex; gap: 8px; padding: 0 20px 14px 20px; }
   .two .mini { flex: 1; }
   .two .mini svg { margin-right: 7px; }                                    /* p3.2: "Copied", with its tick */
+  /* p3.5: the watch list and the shot moment */
+  .weye { display: inline-block; vertical-align: -1px; margin-right: 6px; }
+  .wtog { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 0 20px 14px 20px; }
+  .wtog .tog { color: inherit; }
+  .wtog .tog.on { color: var(--ink); }
+  .wdone { font-size: 14px; font-weight: 500; }
+  .wrow { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+  .wrow > .row { flex: 1; min-width: 0; border-bottom: none; padding-right: 12px; }
+  .wrow > .wbtn { flex: none; margin-right: 20px; }
+  .wbtn.on { background: #FFFFFF; color: var(--ink); }
+  .wback { color: #E7524C; }
+  .wfoot { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px calc(20px + env(safe-area-inset-bottom)) 20px; }
+  .wfoot .tog { align-self: flex-start; }
+  .wfoot .wclear { padding: 6px 0; border-bottom: none; }
+  .mo { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: center; overflow: hidden; background: var(--yellow); color: var(--ink); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0; }
+  .mo-b { position: relative; width: 100%; max-width: 520px; margin: 0 auto; padding: 24px 20px; }
+  .mo h2 { font-size: 64px; font-weight: 400; line-height: 1; letter-spacing: -2px; }
+  .mo .mo-j { font-size: 20px; font-weight: 500; margin-top: 8px; }
+  .mo-n { margin-top: 16px; font-size: 20px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+  .mo p { margin-top: 4px; font-size: 14px; }
+  .mo-t { display: flex; gap: 6px; margin-top: 24px; }
+  .mo-t i { flex: 1; height: 8px; border-radius: 4px; border: 1.5px solid var(--ink); }
+  .mo-t i.f { background: var(--ink); }
+  .mo .mo-c { margin-top: 8px; font-size: 12px; font-weight: 500; }
+  .mo-a { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 28px; }
+  .mo-ok { min-height: 48px; padding: 0 36px; border-radius: 24px; background: var(--black); color: #FFFFFF; font-size: 14px; font-weight: 500; }
+  .mo-go { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; font-weight: 500; color: var(--ink); }
+  .mo :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .mo-line { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #CE0A1F; transform: translateY(-4px); }
+  .mo-wipe { position: absolute; inset: 0; transform: translateX(-100%); background: repeating-linear-gradient(90deg, var(--ink) 0 6px, transparent 6px 10px, var(--ink) 10px 12px, transparent 12px 20px, var(--ink) 20px 28px, transparent 28px 34px); }
+  .stamp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; cursor: pointer; }
+  .stamp b { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+  .stamp span { display: block; margin-top: 2px; font-size: 12px; color: #CFCFCF; }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* said, not shown */
   .wspin { display: inline-block; width: 15px; height: 15px; margin-left: 8px; vertical-align: -2px; }                 /* p3.2: a show being read */
   .wspin svg { display: block; width: 15px; height: 15px; }
@@ -296,7 +329,8 @@ const S = { screen: "boot", order: "", data: null, model: null, view: "items", s
   wh: "", set: [], showWait: "", dealSeq: 0,
   waitFull: false,                                            // p3.4: the "10 to 15 seconds" screen, held back for the first half second of a read
   dealAt: 0, dealBusy: false, dealErr: "", dealAsk: "", linkCopied: 0,     // p3.2: when the list on screen was saved, a re-read in flight (and for which order), a re-read that failed; "Copied" on the button
-  sendAsk: false, sending: false, sendMsg: "", linkDays: 14 };     // p2.7: the "send these to crew?" question on Orders; how long a new link lasts          // p2.6: the warehouse filter on Orders, the orders picked to swipe between, a show being read
+  sendAsk: false, sending: false, sendMsg: "", linkDays: 14,
+  watchMsg: "", pendItem: "" };                               // p3.5: a watch list message (a limit reached); an item to open once its order has loaded     // p2.7: the "send these to crew?" question on Orders; how long a new link lasts          // p2.6: the warehouse filter on Orders, the orders picked to swipe between, a show being read
 const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
 
 // ════════ model: turn RentalWorks' rows into lines, items and a status for each ════════
@@ -456,6 +490,8 @@ async function load(fresh) {
     S.data = data; S.model = buildModel(data); S.err = "";
     store.set("pull_cache_" + order, data);
     keepVerdict(order, S.model, data);
+    watchScan(order, S.model, data);                         // p3.5
+    if (S.pendItem) { const k = S.pendItem; S.pendItem = ""; if (S.model.items.some(i => i.key === k) && (S.screen === "order" || S.screen === "loading")) { S.itemKey = k; S.screen = "item"; try { history.pushState({ screen: "item", itemKey: k, order }, "", urlOf()); } catch (e) {} } }
     remember(order, data.header && data.header.description);
     if (S.screen === "loading" || S.screen === "boot") S.screen = "order";
     if ((!S.dealFresh || !S.deal || !S.deal.orders.some(o => o.order === order)) && !(S.dealBusy && S.dealAsk === order)) loadDeal(order);   // the saved list shows at once; it is re-read once per visit
@@ -546,7 +582,7 @@ async function checkAll() {
   S.checking = true; if (onOrders()) render();
   for (const o of todo) {
     tried[o.order] = Date.now();
-    try { const data = await fetchStatus(o.order, false); keepVerdict(o.order, buildModel(data), data); store.set("pull_cache_" + o.order, data); trimCache(); }
+    try { const data = await fetchStatus(o.order, false), M = buildModel(data); keepVerdict(o.order, M, data); store.set("pull_cache_" + o.order, data); trimCache(); watchScan(o.order, M, data); }
     catch (e) { if (e.auth) { authFail(); break; } }
     if (onOrders()) render();
   }
@@ -585,7 +621,7 @@ function setOrder(order, keep) {
 }
 // ── p2.6: the picked set. Tick orders on the Orders screen, then move between them: swipe, tap a number, or the arrow keys. ──
 // The address always names the order on screen (/pull?order=N) and is bare on Orders, so reload and Back land where you were.
-const NO_ORDER = { pick: 1, gate: 1, ended: 1, boot: 1 };
+const NO_ORDER = { pick: 1, gate: 1, ended: 1, boot: 1, watch: 1 };
 function urlOf() { return location.pathname + (S.order && !NO_ORDER[S.screen] ? "?order=" + S.order : ""); }
 function saveSet(a) { S.set = [...new Set(a)].filter(o => ORDER_RE.test(o)).sort((x, y) => Number(x) - Number(y)); store.set("pull_set", { orders: S.set, at: Date.now() }); }
 const setActive = () => S.set.length > 1 && S.set.includes(S.order) && (!S.crew || !!(S.crewInfo && S.set.every(o => S.crewInfo.orders.includes(o))));
@@ -697,11 +733,12 @@ const IC = {
   arrow: '<svg aria-hidden="true" width="26" height="10" viewBox="0 0 26 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h24M21 1l4 4-4 4"/></svg>',
   check: '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.5 2.3 2.3L9.5 3.5"/></svg>',
   down: '<svg aria-hidden="true" width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1.5 5 5 5-5"/></svg>',
-  refresh: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 9a6.5 6.5 0 1 1-2-4.7M15.5 2.5v3.3h-3.3"/></svg>'
+  refresh: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 9a6.5 6.5 0 1 1-2-4.7M15.5 2.5v3.3h-3.3"/></svg>',
+  eye: '<svg aria-hidden="true" class="weye" width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5Z"/><circle cx="8" cy="6" r="2"/></svg>'      // p3.5: a watched item
 };
 const CLS = { K: "Kit header", KI: "Kit item", KO: "Kit option", C: "Complete", CI: "Part of a complete", CO: "Complete option", I: "Item", M: "Custom / misc" };
 const ORDER = { bad: 0, part: 1, vend: 2, misc: 3, kit: 4, over: 5, ok: 6 };
-const THEME = { item: "item", missing: "missing", summary: "summary", changes: "summary", links: "summary" };
+const THEME = { item: "item", missing: "missing", summary: "summary", changes: "summary", links: "summary", watch: "summary" };
 const app = () => $("app");
 function setScreen(name) {
   const theme = THEME[name] || "order";
@@ -743,12 +780,12 @@ function itemRow(it, toks) {
   const bits = `<span class="ic">${hl(it.ic, toks)}</span>${n > 1 ? " · " + n + " lines" : ""}${it.st === "part" ? " · " + it.done + " of " + it.o + " staged" : ""} · in house ${it.ih}`;
   const blank = it.st === "kit" || it.st === "closed";
   const cols = `<span class="cols" aria-hidden="true"><span class="c">${hl(it.ic, toks)}</span><span class="c n">${n > 1 ? n : ""}</span><span class="c n">${blank ? "" : it.done + " / " + it.o}</span><span class="c n">${it.st === "kit" ? "" : it.ih}</span></span>`;
-  return `<button class="row" data-act="item" data-k="${esc(it.key)}"><span class="who"><span class="nm">${hl(it.d, toks)}</span><span class="mt">${bits}</span>${it.rank === 1 && kits.length ? `<span class="mt in">in ${hl(kits.slice(0, 2).join(" · "), toks)}</span>` : ""}</span>${cols}${pillFor(it)}</button>`;
+  return `<button class="row" data-act="item" data-k="${esc(it.key)}"><span class="who"><span class="nm">${wEye(it.key)}${hl(it.d, toks)}</span><span class="mt">${bits}${wWord(it.key)}</span>${it.rank === 1 && kits.length ? `<span class="mt in">in ${hl(kits.slice(0, 2).join(" · "), toks)}</span>` : ""}</span>${cols}${pillFor(it)}</button>`;
 }
 // One line of the order. indent: levels to step in (pull sheet and kit contents).
 function lineRow(x, right, indent, toks) {
   const kit = x.hdr;
-  return `<button class="row${kit ? " kit" : ""}" data-act="item" data-k="${esc(x.key)}"${indent ? ` style="padding-left:${20 + 16 * Math.min(indent, 4)}px"` : ""}><span class="who"><span class="nm">${hl(x.d, toks || [])}</span><span class="mt">${hl(x.ic, toks || [])} · line ${x.i}${kit ? "" : " · in house " + x.ih}${x.v ? " · " + esc(x.v) : ""}</span>${x.v ? `<span class="mt in vn">${esc(x.v)}</span>` : ""}</span><span class="cols" aria-hidden="true"><span class="c">${hl(x.ic, toks || [])}</span><span class="c n">${x.i}</span><span class="c n">${kit || x.cat === "closed" ? "" : x.done + " / " + x.o}</span><span class="c n">${kit ? "" : x.ih}</span></span><span class="rt">${right}</span></button>`;
+  return `<button class="row${kit ? " kit" : ""}" data-act="item" data-k="${esc(x.key)}"${indent ? ` style="padding-left:${20 + 16 * Math.min(indent, 4)}px"` : ""}><span class="who"><span class="nm">${wEye(x.key)}${hl(x.d, toks || [])}</span><span class="mt">${hl(x.ic, toks || [])} · line ${x.i}${kit ? "" : " · in house " + x.ih}${x.v ? " · " + esc(x.v) : ""}${wWord(x.key)}</span>${x.v ? `<span class="mt in vn">${esc(x.v)}</span>` : ""}</span><span class="cols" aria-hidden="true"><span class="c">${hl(x.ic, toks || [])}</span><span class="c n">${x.i}</span><span class="c n">${kit || x.cat === "closed" ? "" : x.done + " / " + x.o}</span><span class="c n">${kit ? "" : x.ih}</span></span><span class="rt">${right}</span></button>`;
 }
 const lineRight = x => `${x.hdr || x.cat === "closed" ? "" : `<span class="v">${x.done}/${x.o}</span>`}${linePill(x)}`;
 const needs = c => c === "short" || c === "vendor" || c === "misc";
@@ -857,6 +894,7 @@ function renderPick() {
     ${lists || quiet ? "" : entry}
     <div class="list"${lists && !tabs && !waitInfo ? ' style="border-top:1px solid var(--line)"' : ""}>${show}${waitRow}${recent.length ? `<div class="sec">${show || tabs ? "Other recent orders" : "Recent"}</div>` + recent.map(orow).join("") : ""}
       ${(S.model || S.deal) && !S.showWait ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
+      ${!S.crew && !S.showWait ? `<button class="linkrow" data-act="watchlist"${lists || S.model || S.deal ? "" : ' style="border-top:1px solid var(--line)"'}><span>${esc(watchLabel())}</span>${IC.arrow}</button>` : ""}
       ${lists ? entry : ""}</div>${bar}`;
 }
 function renderLoading() {
@@ -899,7 +937,7 @@ function deptHtml(toks) {
     const open = toks.length ? true : !!S.deptOpen[dp.name];
     its.sort((a, b) => (b.short > 0) - (a.short > 0) || a.d.localeCompare(b.d));
     out += `<button class="row dep" data-act="dept" data-d="${esc(dp.name)}" aria-expanded="${open}"><span class="who"><span class="nm">${hl(dp.name, toks)}</span><span class="mt">${plural(dp.lines, "line")}${S.model.closed ? "" : ` \u00B7 ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged`}</span></span>${deptPill(dp)}${IC.down}</button>`;
-    if (open) out += its.map(di => `<button class="row" data-act="item" data-k="${esc(di.key)}" style="padding-left:36px"><span class="who"><span class="nm">${hl(di.d, toks)}</span><span class="mt">${hl(di.ic, toks)}${di.category ? " · " + hl(di.category, toks) : ""}${di.n > 1 ? " · " + di.n + " lines" : ""} · in house ${di.ih}</span></span>${S.model.closed ? `<span class="pill w">${di.o}</span>` : di.short > 0 ? `<span class="pill y">${di.short} short</span>` : `<span class="pill k">${IC.check}${di.done}</span>`}</button>`).join("");
+    if (open) out += its.map(di => `<button class="row" data-act="item" data-k="${esc(di.key)}" style="padding-left:36px"><span class="who"><span class="nm">${wEye(di.key)}${hl(di.d, toks)}</span><span class="mt">${hl(di.ic, toks)}${di.category ? " · " + hl(di.category, toks) : ""}${di.n > 1 ? " · " + di.n + " lines" : ""} · in house ${di.ih}</span></span>${S.model.closed ? `<span class="pill w">${di.o}</span>` : di.short > 0 ? `<span class="pill y">${di.short} short</span>` : `<span class="pill k">${IC.check}${di.done}</span>`}</button>`).join("");
   }
   return out;
 }
@@ -967,6 +1005,7 @@ function renderItem() {
       x.kidLines.map(c => lineRow(c, lineRight(c), c.l - x.l - 1)).join("");
   }
   return top + `<div class="head"><h1${hc ? ` class="${hc}"` : ""}>${esc(it.d)}</h1><div class="sub s">${esc([it.ic, it.type, "In house " + it.ih].filter(Boolean).join(" · "))}</div></div>
+    ${watchTogHtml(it)}
     <div class="big"><div><div class="n">${plain ? it.o : it.done}</div><div class="c">${kit ? (it.o === 1 ? "kit" : "kits") + " on this order" : plain ? "on this order" : "of " + it.o + (it.out + it.in ? " staged or out" : " staged") + (it.out ? " \u00B7 " + it.out + " out" : "") + (it.in ? " \u00B7 " + it.in + " returned" : "")}</div></div><div class="r">${pillFor(it).replace('class="pill ', 'class="pill lg ')}</div></div>
     <div class="list">
       <div class="sec">${it.lines.length === 1 ? "Where it sits on this order" : "The " + it.lines.length + " lines it sits on"}</div>
@@ -992,6 +1031,7 @@ function renderMissing() {
   if (house) {
     const sec = (t, arr) => arr.length ? `<div class="sec">${t} (${arr.length})</div>` + arr.map(houseRow).join("") : "";
     body = sec("Not in house" + (wh ? " at " + esc(wh) : ""), H.none) + sec("Not enough in house" + (wh ? " at " + esc(wh) : ""), H.some) + sec(wh ? "In the " + esc(wh) + " warehouse, not pulled yet" : "In the warehouse, not pulled yet", H.ok);
+    body = wWrapAll(body);
   } else {
     for (const pl of M.places) {
       const open = every || !!S.missOpen[pl.top.i];
@@ -999,13 +1039,14 @@ function renderMissing() {
         (open ? pl.lines.map(x => lineRow(x, right(x), 1)).join("") : "");
     }
     if (M.loose.length) body += `<div class="sec">Loose lines, not inside a kit (${M.loose.length})</div>` + M.loose.map(x => lineRow(x, right(x))).join("");
+    body = wWrapAll(body);
   }
   if (M.vendor.length) body += `<div class="sec">Sub-vendor gear not staged yet (${M.vendor.length})</div>` + M.vendor.map(x => lineRow(x, right(x))).join("");
   if (M.misc.length) body += `<div class="sec">Custom / misc lines not staged (${M.misc.length})</div>` + M.misc.map(x => lineRow(x, right(x))).join("");
   const tab = (k, l) => `<button class="tab" data-act="mview" data-v="${k}" aria-pressed="${(house ? "house" : "kit") === k}"><span>${l}</span><i></i></button>`;
   return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
     <div class="head"><h1>${M.short.length}</h1><div class="sub">${M.short.length === 1 ? "line" : "lines"} of gear not staged \u00B7 ${pcs(M.short)} pcs \u00B7 ${house ? plural(M.avail.length, "item") : (placesTxt(M) ? "in " + placesTxt(M) : "")}</div></div>
-    <div class="tabs txt" role="group" aria-label="Group by">${tab("house", "Warehouse")}${tab("kit", "By kit")}</div>
+    <div class="tabs txt" role="group" aria-label="Group by">${tab("house", "Warehouse")}${tab("kit", "By kit")}</div>${S.watchMsg ? `<div class="info" role="status">${esc(S.watchMsg)}</div>` : ""}
     ${house ? (M.short.length ? `<div class="tot" style="border-top:none"><div><div class="n${H.none.length ? " yl" : ""}">${H.none.length}</div><div class="c">not in house</div></div><div><div class="n">${H.some.length}</div><div class="c">not enough in house</div></div><div><div class="n">${H.ok.length}</div><div class="c">in the warehouse</div></div></div><div class="totnote">Items, not lines. One item can be short on several lines.</div>` : "")
       : (M.places.length && !S.crew ? `<label class="chk"><input type="checkbox" id="everyLine"${S.everyLine ? " checked" : ""}><span>Show every line</span></label>` : "")}
     <div class="list">${body || `<div class="none">${M.closed ? "RentalWorks marks this order complete and shows nothing staged, out or returned on it. There is nothing to pull." : "Every real line on this order is staged or out."}</div>`}
@@ -1129,13 +1170,14 @@ function render() {
   if (NEEDS_MODEL[S.screen] && !S.model && !(S.screen === "links" && S.deal && !S.crew)) S.screen = S.order && S.loading ? "loading" : "pick";
   if (S.screen === "links" && S.crew) S.screen = "order";
   setScreen(S.screen);
+  wRefresh();
   const oi = $("ordInput"), typed = oi ? oi.value : "";     // Orders redraws itself as the checks come in: keep what is being typed
   const fm = focusMark();                                    // p2.7: and keep keyboard focus on the same control (a tick box, a tab, a button)
   const keep = fm && (fm.side || drawn === S.screen) ? fm : null;
   const back = () => { if (typed) { const n = $("ordInput"); if (n && !n.value) n.value = typed; } focusBack(keep); };
   paintSide();
   if (S.screen === "order" && $("list") && $("q")) { paintOrder(); back(); return; }     // keep the search box (and the keyboard) where it is
-  const fn = { gate: renderGate, ended: renderEnded, pick: sideOn ? renderPickMain : renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks }[S.screen];
+  const fn = { gate: renderGate, ended: renderEnded, pick: sideOn ? renderPickMain : renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks, watch: renderWatch }[S.screen];
   const moved = drawn !== "" && drawn !== S.screen;          // p2.9: a different screen from the one before
   app().innerHTML = fn ? fn() : "";
   drawn = S.screen;
@@ -1146,7 +1188,7 @@ function render() {
 // p2.9: a new screen starts at its heading. Without this, focus stayed on a control that no longer exists, so a keyboard or
 // screen-reader user began the new screen from nowhere. The heading is not a control: it takes focus quietly (no ring) and the next Tab goes on from it.
 function focusHead() {
-  const h = app().querySelector("h1"); if (!h) return;
+  const h = app().querySelector("h1"); if (!h || moOpen()) return;
   h.setAttribute("tabindex", "-1");
   try { h.focus({ preventScroll: true }); } catch (e) {}
 }
@@ -1160,7 +1202,7 @@ function focusMark() {
   return { id: a.id, tag: a.tagName, ds: Object.assign({}, a.dataset), side: inSide };
 }
 function focusBack(m) {
-  if (!m) return;
+  if (!m || moOpen()) return;
   let el = m.id ? $(m.id) : null;
   const ks = Object.keys(m.ds);
   if (!el && ks.length) el = [...((m.side && $("side")) || app()).querySelectorAll(m.tag)].find(e => ks.every(k => e.dataset[k] === m.ds[k])) || null;
@@ -1202,6 +1244,225 @@ function togglePick(order, on) {
   S.sendAsk = false; S.sendMsg = "";                          // the question was about the batch as it was
   saveSet(S.set.filter(o => pickableNow.includes(o) && o !== order).concat(want ? [order] : [])); render();
 }
+// ════════ p3.5: the watch list and the shot moment (BUILD-PLAN-2026-12-04 section 2) ════════
+// Iq marks an item on an order; when a read shows it fully staged or out ("shot to the order"), he gets a moment.
+// The list lives on this device only (localStorage "pull_watch"), PM only. The page does not know when RentalWorks scanned it,
+// only when it saw it: every time shown is "seen". Nothing here is sent to the worker.
+const WATCH_MAX = 30, WATCH_ORDERS = 6, WATCH_EVERY = 120000;
+function watchGet() { const w = store.get("pull_watch", null); return w && w.v === 1 && Array.isArray(w.items) ? w : { v: 1, sound: true, items: [] }; }
+function watchPut(w) { store.set("pull_watch", w); }
+const wHas = (w, order, key) => w.items.find(x => x.order === order && x.key === key);
+let WK = new Set();                                           // the watched keys of the order on screen, for marking its rows
+function wRefresh() { WK = new Set(S.crew ? [] : watchGet().items.filter(x => x.order === S.order && x.state !== "gone").map(x => x.key)); }
+const wEye = k => WK.has(k) ? IC.eye : "";
+const wWord = k => WK.has(k) ? " · watching" : "";
+const wItem = k => S.model && S.model.items.find(x => x.key === k);
+function wCan(it) { return !S.crew && !!S.model && !S.model.closed && !!it && it.st !== "kit" && it.st !== "closed" && !it.lines.every(x => x.hdr) && it.done < it.o; }
+function watchLabel() {
+  const a = watchGet().items.filter(x => x.state !== "gone");
+  return a.length ? `Watch list: ${a.length} watching, ${a.filter(x => x.state === "in").length} in` : "Watch list";
+}
+function watchTogHtml(it) {
+  if (S.crew) return "";
+  const on = WK.has(it.key);
+  const msg = S.watchMsg ? `<div class="info" role="status" style="border:none;padding:0">${esc(S.watchMsg)}</div>` : "";
+  if (on) return `<div class="wtog"><button class="tog on" data-act="watch" data-k="${esc(it.key)}" aria-pressed="true">${IC.check}<span>Watching</span></button>${msg}</div>`;
+  if (wCan(it)) return `<div class="wtog"><button class="tog" data-act="watch" data-k="${esc(it.key)}" aria-pressed="false">${IC.check}<span>Watch this</span></button>${msg}</div>`;
+  const allIn = !!S.model && !S.model.closed && it.st !== "kit" && it.st !== "closed" && it.done >= it.o;
+  return allIn ? `<div class="wtog"><span class="wdone">Already in</span></div>` : "";
+}
+// The not-staged list: a Watch button beside every row that can be watched (or is watched). The row still opens the item.
+function wWrapAll(html) {
+  if (S.crew) return html;
+  return html.replace(/<button class="row(?: kit)?" data-act="item" data-k="([^"]*)"[\s\S]*?<\/button>/g, (row, k) => {
+    const key = k.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const on = WK.has(key);
+    if (!on && !wCan(wItem(key))) return row;
+    return `<div class="wrow">${row}<button class="mini o wbtn${on ? " on" : ""}" data-act="watch" data-k="${k}" aria-pressed="${on}">${on ? "Watching" : "Watch"}</button></div>`;
+  });
+}
+function watchToggle(key) {
+  const it = wItem(key); if (S.crew || !S.order) return;
+  const w = watchGet(), had = wHas(w, S.order, key);
+  S.watchMsg = "";
+  if (had) { w.items = w.items.filter(x => x !== had); watchPut(w); render(); return; }
+  if (!wCan(it)) return;
+  if (w.items.length >= WATCH_MAX) { S.watchMsg = WATCH_MAX + " items is the most this phone watches. Stop watching one first."; render(); return; }
+  const orders = new Set(w.items.map(x => x.order));
+  if (!orders.has(S.order) && orders.size >= WATCH_ORDERS) { S.watchMsg = WATCH_ORDERS + " orders is the most this phone watches at once. Stop watching one first."; render(); return; }
+  const at = (S.data && S.data.fetchedAt) || new Date().toISOString();
+  w.items.push({ order: S.order, key, ic: it.ic, d: it.d, o: it.o, done: it.done, d0: it.done, added: Date.now(), seenAt: at, readAt: Date.now(), state: "waiting", landedAt: "", prev: it.done, shown: false, back: "" });
+  watchPut(w); render();
+}
+// One read of one order, held against the list. Fires the moment once per item, when it is all in.
+function watchScan(order, M, data) {
+  if (S.crew || !M) return;
+  const w = watchGet(), at = (data && data.fetchedAt) || new Date().toISOString();
+  let ch = false, landed = 0;
+  for (const x of w.items) {
+    if (x.order !== order) continue;
+    x.readAt = Date.now(); ch = true;
+    if (x.seenAt && at <= x.seenAt) continue;                 // the same read (or an older one) again: nothing new to learn
+    x.seenAt = at;
+    const it = M.items.find(i => i.key === x.key);
+    if (!it) { x.state = "gone"; continue; }
+    x.o = it.o;
+    if (it.done >= it.o) { if (x.state !== "in") { x.prev = x.done; x.state = "in"; x.landedAt = at; x.shown = false; x.back = ""; landed++; } }
+    else if (x.state === "in") { x.back = `Back out: ${x.d} was ${x.done}, now ${it.done}.`; x.state = "waiting"; x.shown = false; }
+    else if (x.state === "gone") x.state = "waiting";
+    x.done = it.done;
+  }
+  if (ch) watchPut(w);
+  if (landed) moment();
+  else if (S.screen === "watch" && ch) render();
+}
+// Waiting items are read again every 2 minutes at most, 3 orders a tick, only while the page is on screen.
+let wBusy = false;
+async function watchTick() {
+  if (S.crew || wBusy || document.hidden || navigator.onLine === false || !pin()) return;
+  const now = Date.now(), w = watchGet();
+  const due = [...new Set(w.items.filter(x => x.state === "waiting" && now - (x.readAt || 0) >= WATCH_EVERY).map(x => x.order))].slice(0, 3);
+  if (!due.length) return;
+  wBusy = true;
+  for (const o of due) {
+    try { const data = await fetchStatus(o, false), M = buildModel(data); keepVerdict(o, M, data); store.set("pull_cache_" + o, data); trimCache(); watchScan(o, M, data); }
+    catch (e) {
+      if (e.auth) { authFail(); render(); break; }
+      const w2 = watchGet(); w2.items.forEach(x => { if (x.order === o) x.readAt = Date.now(); }); watchPut(w2);
+    }
+  }
+  wBusy = false;
+}
+
+// ── the Watch list screen (black, like Summary and Crew links) ──
+function renderWatch() {
+  const w = watchGet();
+  const wait = w.items.filter(x => x.state === "waiting"), inn = w.items.filter(x => x.state === "in"), gone = w.items.filter(x => x.state === "gone");
+  const row = (x, sub, right, btn) => `<div class="wrow"><button class="row" data-act="wopen" data-order="${esc(x.order)}" data-k="${esc(x.key)}"><span class="who"><span class="nm">${esc(x.d)}</span><span class="mt">${esc(sub)}</span></span><span class="rt"><span class="v">${right}</span></span></button><button class="mini o wbtn" data-act="wstop" data-order="${esc(x.order)}" data-k="${esc(x.key)}" aria-label="${btn} ${esc(x.d)}, order ${esc(x.order)}">${btn}</button></div>`;
+  const waitSub = x => x.order + " · " + (x.done > x.d0 ? `moving, +${x.done - x.d0} since ${clock(new Date(x.added).toISOString())}` : `${x.done} of ${x.o}`);
+  const backs = w.items.filter(x => x.back).map(x => `<div class="info wback">${esc(x.back)}</div>`).join("");
+  const body = !w.items.length ? `<div class="none">Nothing on watch. Open an item that's short and tap Watch this.</div>`
+    : (wait.length ? `<div class="sec">Waiting (${wait.length})</div>` + wait.map(x => row(x, waitSub(x), `${x.done}/${x.o}`, "Stop")).join("") : "")
+    + (inn.length ? `<div class="sec">In (${inn.length})</div>` + inn.map(x => row(x, x.order + " · seen " + clock(x.landedAt), `${IC.check} ${x.done}/${x.o}`, "Remove")).join("") : "")
+    + (gone.length ? `<div class="sec">No longer on the order (${gone.length})</div>` + gone.map(x => row(x, "No longer on order " + x.order + ".", "", "Remove")).join("") : "");
+  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+    <div class="head"><h1 class="sm">Watch list</h1><div class="sub s">On this phone. You get a shout when one is shot to the order.</div></div>
+    ${backs}
+    <div class="list" style="border-top:1px solid var(--line)">${body}</div>
+    <div class="wfoot"><label class="tog${w.sound ? " on" : ""}"><input type="checkbox" id="wsound"${w.sound ? " checked" : ""}>${IC.check}<span>Sound</span></label>
+      ${inn.length || gone.length ? `<button class="linkrow wclear" data-act="wclear"><span>Clear the ones that are in</span>${IC.arrow}</button>` : ""}</div>`;
+}
+
+// ── the moment ──
+// Scan line (standard), Stamp (while typing, or with the "send to crew" question open), Jackpot (the last of two or more).
+const motionOK = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: no-preference)").matches);
+const moOpen = () => !!document.getElementById("moment");
+let moBack = null, moTimers = [], AC = null;
+const moLater = (f, ms) => moTimers.push(setTimeout(f, ms));
+function audioUnlock() {
+  if (S.crew) return;
+  if (AC) { if (AC.state === "suspended" && AC.resume) AC.resume().catch(() => {}); return; }
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  try { AC = new C(); if (AC.resume) AC.resume().catch(() => {}); } catch (e) { AC = null; }
+}
+document.addEventListener("pointerdown", audioUnlock, { passive: true });
+document.addEventListener("keydown", audioUnlock);
+function beep(fs) {
+  if (!watchGet().sound || !AC || AC.state !== "running") return;
+  try {
+    const t = AC.currentTime;
+    fs.forEach((f, i) => {
+      const o = AC.createOscillator(), g = AC.createGain(), s = t + i * 0.11;
+      o.type = "square"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.08, s + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.07);
+      o.connect(g); g.connect(AC.destination); o.start(s); o.stop(s + 0.08);
+    });
+  } catch (e) {}
+}
+const anim = (el, kf, o) => (el && el.animate && motionOK()) ? el.animate(kf, Object.assign({ fill: "both" }, o)) : null;
+function moment() {
+  const w = watchGet(), fresh = w.items.filter(x => x.state === "in" && !x.shown);
+  if (!fresh.length) return;
+  fresh.forEach(x => { x.shown = true; }); watchPut(w);
+  const live = w.items.filter(x => x.state !== "gone"), inN = live.filter(x => x.state === "in").length;
+  const a = document.activeElement, typing = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !(a.closest && a.closest("#moment"));
+  // Typing wins over everything, the last one included: a full screen would take his keystrokes (BUILD-PLAN 4.4 item 3).
+  const last = live.length >= 2 && inN === live.length;
+  const form = (typing || S.sendAsk) ? "stamp" : last ? "jackpot" : "scan";
+  const one = fresh[0], tally = `${inN} of ${live.length} on watch ${inN === 1 ? "is" : "are"} in`;
+  if (S.screen === "watch") render();
+  if (form === "stamp") return stamp(fresh, tally, last ? `All ${live.length} in.` : "");
+  if (moOpen()) moClose(true);
+  const head = form === "jackpot" ? `All ${live.length} in.` : fresh.length > 1 ? `${fresh.length} shot.` : "Shot.";
+  const names = fresh.slice(0, 3).map(x => esc(x.d)).join("<br>") + (fresh.length > 3 ? `<br>and ${fresh.length - 3} more` : "");
+  const detail = fresh.length === 1 ? `<span id="moCount">${one.prev}</span> of ${one.o} staged · ${esc(one.order)}` : `${[...new Set(fresh.map(x => x.order))].map(esc).join(", ")}`;
+  const bars = live.length <= 10 ? `<div class="mo-t" aria-hidden="true">${live.map((x, i) => `<i class="${i < inN ? "f" : ""}"></i>`).join("")}</div>` : "";
+  const el = document.createElement("div");
+  el.id = "moment"; el.className = "mo"; el.dataset.form = form;
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "moH"); el.setAttribute("aria-describedby", "moD");
+  el.innerHTML = `${form === "scan" ? '<div class="mo-line" aria-hidden="true"></div>' : ""}${form === "jackpot" ? '<div class="mo-wipe" aria-hidden="true"></div>' : ""}
+    <div class="mo-b"><h2 id="moH">${head}</h2>
+      ${form === "jackpot" ? `<p class="mo-j">Watch list clear.</p>` : ""}
+      <div class="mo-n">${names}</div>
+      <p id="moD">${detail}</p><p>seen ${esc(clock(one.landedAt))}</p>
+      ${bars}<p class="mo-c">${tally}</p>
+      <div class="mo-a"><button class="mo-ok" data-act="mook" aria-label="Nice, close">Nice</button><button class="mo-go" data-act="molist">See watch list ${IC.arrow}</button></div></div>`;
+  moBack = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  document.body.appendChild(el);
+  ["app", "side"].forEach(id => { const n = $(id); if (n) { n.setAttribute("inert", ""); n.setAttribute("aria-hidden", "true"); } });
+  try { el.querySelector(".mo-ok").focus({ preventScroll: true }); } catch (e) {}
+  const b = el.querySelector(".mo-b"), h = el.querySelector("#moH"), c = el.querySelector("#moCount");
+  const steps = () => {                                       // the count lands in at most 3 steps, 160 ms apart; text only
+    if (!c) return;
+    const from = Number(one.prev) || 0, to = Number(one.o) || 0, n = Math.min(3, Math.max(0, to - from));
+    if (!motionOK() || !n) { c.textContent = to; return; }
+    for (let i = 1; i <= n; i++) moLater(() => { c.textContent = i === n ? to : Math.round(from + (to - from) * i / n); }, 160 * i);
+  };
+  const fillBars = stagger => {
+    const ii = [...el.querySelectorAll(".mo-t i.f")].slice(-fresh.length);
+    ii.forEach((i, k) => anim(i, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: stagger ? k * 120 : 0, easing: "ease-out" }));
+  };
+  if (!motionOK()) { steps(); if (c) c.textContent = one.o; return; }
+  if (form === "scan") {
+    beep([2100, 2100]);
+    anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+    anim(el.querySelector(".mo-line"), [{ transform: "translateY(-4px)" }, { transform: `translateY(${window.innerHeight}px)` }], { duration: 380, easing: "ease-in" });
+    anim(b, [{ transform: "translateY(10px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, delay: 300, easing: "ease-out" });
+    moLater(() => { steps(); fillBars(false); }, 480);
+  } else {
+    beep([1600, 2000, 2500]);
+    el.style.background = "#E7524C";
+    anim(b, [{ opacity: 0 }, { opacity: 0 }], { duration: 760 });
+    moLater(() => { el.style.background = "#0B0B0B"; }, 260);
+    moLater(() => { el.style.background = ""; anim(el.querySelector(".mo-wipe"), [{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: 420, easing: "ease-in-out" }); }, 520);
+    moLater(() => { anim(b, [{ opacity: 1 }, { opacity: 1 }], { duration: 1 }); anim(h, [{ transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" }); steps(); fillBars(true); }, 940);
+  }
+}
+function moClose(quiet) {
+  const el = $("moment"); if (!el) return;
+  moTimers.forEach(clearTimeout); moTimers = [];
+  el.remove();
+  ["app", "side"].forEach(id => { const n = $(id); if (n) { n.removeAttribute("inert"); n.removeAttribute("aria-hidden"); } });
+  if (quiet) return;
+  const b = moBack; moBack = null;
+  if (b && document.contains(b)) { try { b.focus({ preventScroll: true }); } catch (e) {} } else focusHead();
+}
+let stampT = 0;
+function stamp(fresh, tally, allIn) {
+  beep([2100]);
+  let el = $("stamp");
+  if (!el) { el = document.createElement("div"); el.id = "stamp"; el.className = "stamp"; el.setAttribute("role", "status"); el.dataset.act = "stampx"; document.body.appendChild(el); }
+  const one = fresh[0];
+  el.innerHTML = `<b>${allIn ? esc(allIn) + " " : ""}Shot. ${esc(one.d)}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}</b><span>${one.done} of ${one.o} on ${esc(one.order)} · ${tally}</span>`;
+  anim(el, [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }], { duration: 200, easing: "ease-out" });
+  clearTimeout(stampT); stampT = setTimeout(stampOff, 5000);
+}
+function stampOff() {
+  const el = $("stamp"); if (!el) return; clearTimeout(stampT);
+  const a = anim(el, [{ transform: "translateY(0)" }, { transform: "translateY(100%)" }], { duration: 200, easing: "ease-out" });
+  if (a) a.onfinish = () => el.remove(); else el.remove();
+}
+
 // ════════ taps, typing, back ════════
 let qTimer = 0;
 document.addEventListener("click", e => {
@@ -1251,6 +1512,18 @@ document.addEventListener("click", e => {
   else if (act === "ko") { S.showKo = !S.showKo; render(); }
   else if (act === "showdone") { S.showDone = !S.showDone; render(); }
   else if (act === "copy") copyMissing();
+  else if (act === "watch") watchToggle(el.dataset.k);
+  else if (act === "watchlist") { S.watchMsg = ""; go("watch"); }
+  else if (act === "wstop") { const w = watchGet(); w.items = w.items.filter(x => !(x.order === el.dataset.order && x.key === el.dataset.k)); watchPut(w); render(); }
+  else if (act === "wclear") { const w = watchGet(); w.items = w.items.filter(x => x.state === "waiting"); watchPut(w); render(); }
+  else if (act === "wopen") {
+    const o = el.dataset.order, k = el.dataset.k;
+    if (o === S.order && S.model && S.model.items.some(i => i.key === k)) { S.itemKey = k; go("item"); }
+    else { S.pendItem = k; openOrder(o); if (S.model && S.order === o && S.model.items.some(i => i.key === k)) { S.pendItem = ""; S.itemKey = k; go("item"); } }
+  }
+  else if (act === "mook") moClose();
+  else if (act === "molist") { moClose(true); S.watchMsg = ""; go("watch"); }
+  else if (act === "stampx") stampOff();
   else if (act === "back") { if (history.state && history.state.screen && history.length > 1) history.back(); else go("order", true); }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { S.q = e.target.value; clearTimeout(qTimer); qTimer = setTimeout(paintOrder, 70); } });
@@ -1258,10 +1531,17 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "shortOnly") { S.shortOnly = t.checked; paintOrder(); }
   else if (t.id === "everyLine") { S.everyLine = t.checked; render(); }
+  else if (t.id === "wsound") { const w = watchGet(); w.sound = t.checked; watchPut(w); render(); }
   else if (t.dataset && t.dataset.sel) { S.linkSel[t.dataset.sel] = t.checked; render(); }     // p3.2: the bar says at once whether these orders already have a link
   else if (t.dataset && t.dataset.pick) togglePick(t.dataset.pick, t.checked);
 });
 document.addEventListener("keydown", e => {
+  if (moOpen()) {                                             // p3.5: the moment holds the keyboard until it is closed
+    if (e.key === "Escape") { e.preventDefault(); moClose(); return; }
+    if (e.key === "Tab") { const bs = [...$("moment").querySelectorAll("button")], i = bs.indexOf(document.activeElement); e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus(); }
+    return;
+  }
+  if (e.key === "Escape" && $("stamp")) stampOff();
   if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && S.screen === "order" && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) { stepOrder(e.key === "ArrowRight" ? 1 : -1); return; }
   if (e.key === "Escape" && onOrders() && S.sendAsk) { S.sendAsk = false; S.sendMsg = ""; render(); focusOn('.bar [data-act="sendask"]'); return; }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
@@ -1354,11 +1634,12 @@ async function boot() {
 }
 const live = () => S.data && NEEDS_MODEL[S.screen];
 function due() { return live() && Date.now() - new Date(S.data.fetchedAt).getTime() >= REFRESH_MS; }
-const beat = () => { if (document.hidden) return; if (onOrders()) checkAll(); if (S.screen !== "pick") { if (due()) load(false); else paintStat(); } };     // Orders keeps its verdicts fresh too
+const beat = () => { if (document.hidden) return; watchTick(); if (onOrders()) checkAll(); if (S.screen !== "pick") { if (due()) load(false); else paintStat(); } };     // Orders keeps its verdicts fresh too
 setInterval(beat, TICK_MS);
 document.addEventListener("visibilitychange", beat);
 if (WIDE.addEventListener) WIDE.addEventListener("change", () => { if (S.screen !== "boot") render(); });     // crossing 960 px: the list moves into or out of its pane
 boot();
+setTimeout(() => { if (!S.crew && pin()) { moment(); watchTick(); } }, 1200);     // p3.5: an item that landed while the page was closed, or one due a read
 // Offline copy: the same script the dashboard and Show Hours use. It keeps this page's shell on the phone so it opens with no signal;
 // the page then shows its last saved read. It never keeps or serves RentalWorks data.
 if ("serviceWorker" in navigator && location.origin === WORKER) {
