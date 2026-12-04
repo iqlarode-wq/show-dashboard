@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-04 p3.5 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order) -->
+<!-- build: 2026-12-04 p3.6 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -109,7 +109,7 @@
   .bar .t3:empty { display: none; }
   .srch input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
-  .bar { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; }
+  .bar { position: sticky; bottom: var(--awh, 0px); margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; }
   .bar.col { flex-direction: column; align-items: stretch; gap: 10px; }
   body[data-screen="summary"] .bar { border-top: 1px solid var(--line); }
   .bar .t1 { font-size: 14px; font-weight: 500; } .bar .t2 { font-size: 12px; color: #CFCFCF; }
@@ -155,7 +155,11 @@
   .wfoot .wclear { padding: 6px 0; border-bottom: none; }
   .mo { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: center; overflow: hidden; background: var(--yellow); color: var(--ink); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0; }
   .mo-b { position: relative; width: 100%; max-width: 520px; margin: 0 auto; padding: 24px 20px; }
-  .mo h2 { font-size: 64px; font-weight: 400; line-height: 1; letter-spacing: -2px; }
+  .mo h2 { font-size: 64px; font-weight: 400; line-height: 1; letter-spacing: -2px; transform-origin: 0 60%; }
+  .mo-hd { position: relative; }
+  .mo-roll { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .mo-roll b { font-size: 64px; font-weight: 400; line-height: 1; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+  .mo-roll span { font-size: 20px; font-weight: 500; }
   .mo .mo-j { font-size: 20px; font-weight: 500; margin-top: 8px; }
   .mo-n { margin-top: 16px; font-size: 20px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
   .mo p { margin-top: 4px; font-size: 14px; }
@@ -167,11 +171,19 @@
   .mo-ok { min-height: 48px; padding: 0 36px; border-radius: 24px; background: var(--black); color: #FFFFFF; font-size: 14px; font-weight: 500; }
   .mo-go { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; font-weight: 500; color: var(--ink); }
   .mo :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-  .mo-line { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #CE0A1F; transform: translateY(-4px); }
+  .mo-line { position: absolute; left: 0; right: 0; top: 0; height: 12px; background: #CE0A1F; transform: translateY(-14px); }
   .mo-wipe { position: absolute; inset: 0; transform: translateX(-100%); background: repeating-linear-gradient(90deg, var(--ink) 0 6px, transparent 6px 10px, var(--ink) 10px 12px, transparent 12px 20px, var(--ink) 20px 28px, transparent 28px 34px); }
   .stamp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 14px 20px calc(16px + env(safe-area-inset-bottom)) 20px; background: var(--black); color: #FFFFFF; cursor: pointer; }
   .stamp b { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
   .stamp span { display: block; margin-top: 2px; font-size: 12px; color: #CFCFCF; }
+  .away { position: fixed; left: 0; right: 0; bottom: 0; z-index: 49; background: var(--black); color: #FFFFFF; border-top: 1px solid rgba(255,255,255,.3); }
+  .away button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)) 20px; text-align: left; color: inherit; font: inherit; }
+  .away .aw { flex: 1; min-width: 0; }
+  .away b { display: block; font-size: 14px; font-weight: 500; }
+  .away .aw span { display: block; margin-top: 2px; font-size: 12px; color: #CFCFCF; }
+  .away svg { flex: none; margin: 0; }
+  .away button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: -4px; }
+  body.has-away #app { padding-bottom: var(--awh, 0px); }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* said, not shown */
   .wspin { display: inline-block; width: 15px; height: 15px; margin-left: 8px; vertical-align: -2px; }                 /* p3.2: a show being read */
   .wspin svg { display: block; width: 15px; height: 15px; }
@@ -1170,7 +1182,7 @@ function render() {
   if (NEEDS_MODEL[S.screen] && !S.model && !(S.screen === "links" && S.deal && !S.crew)) S.screen = S.order && S.loading ? "loading" : "pick";
   if (S.screen === "links" && S.crew) S.screen = "order";
   setScreen(S.screen);
-  wRefresh();
+  wRefresh(); awaySync();
   const oi = $("ordInput"), typed = oi ? oi.value : "";     // Orders redraws itself as the checks come in: keep what is being typed
   const fm = focusMark();                                    // p2.7: and keep keyboard focus on the same control (a tick box, a tab, a button)
   const keep = fm && (fm.side || drawn === S.screen) ? fm : null;
@@ -1339,17 +1351,17 @@ function renderWatch() {
   const w = watchGet();
   const wait = w.items.filter(x => x.state === "waiting"), inn = w.items.filter(x => x.state === "in"), gone = w.items.filter(x => x.state === "gone");
   const row = (x, sub, right, btn) => `<div class="wrow"><button class="row" data-act="wopen" data-order="${esc(x.order)}" data-k="${esc(x.key)}"><span class="who"><span class="nm">${esc(x.d)}</span><span class="mt">${esc(sub)}</span></span><span class="rt"><span class="v">${right}</span></span></button><button class="mini o wbtn" data-act="wstop" data-order="${esc(x.order)}" data-k="${esc(x.key)}" aria-label="${btn} ${esc(x.d)}, order ${esc(x.order)}">${btn}</button></div>`;
-  const waitSub = x => x.order + " · " + (x.done > x.d0 ? `moving, +${x.done - x.d0} since ${clock(new Date(x.added).toISOString())}` : `${x.done} of ${x.o}`);
+  const waitSub = x => x.order + (x.done > x.d0 ? ` · moving, +${x.done - x.d0} since ${clock(new Date(x.added).toISOString())}` : "");     // p3.6: the count is on the right already
   const backs = w.items.filter(x => x.back).map(x => `<div class="info wback">${esc(x.back)}</div>`).join("");
   const body = !w.items.length ? `<div class="none">Nothing on watch. Open an item that's short and tap Watch this.</div>`
     : (wait.length ? `<div class="sec">Waiting (${wait.length})</div>` + wait.map(x => row(x, waitSub(x), `${x.done}/${x.o}`, "Stop")).join("") : "")
     + (inn.length ? `<div class="sec">In (${inn.length})</div>` + inn.map(x => row(x, x.order + " · seen " + clock(x.landedAt), `${IC.check} ${x.done}/${x.o}`, "Remove")).join("") : "")
     + (gone.length ? `<div class="sec">No longer on the order (${gone.length})</div>` + gone.map(x => row(x, "No longer on order " + x.order + ".", "", "Remove")).join("") : "");
   return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
-    <div class="head"><h1 class="sm">Watch list</h1><div class="sub s">On this phone. You get a shout when one is shot to the order.</div></div>
+    <div class="head"><h1 class="sm">Watch list</h1><div class="sub s">On this phone. Tells you when one is shot to the order, the next time this page is open.</div></div>
     ${backs}
     <div class="list" style="border-top:1px solid var(--line)">${body}</div>
-    <div class="wfoot"><label class="tog${w.sound ? " on" : ""}"><input type="checkbox" id="wsound"${w.sound ? " checked" : ""}>${IC.check}<span>Sound</span></label>
+    <div class="wfoot"><label class="tog${w.sound ? " on" : ""}"><input type="checkbox" id="wsound"${w.sound ? " checked" : ""}>${IC.check}<span>Sound ${w.sound ? "on" : "off"}</span></label>
       ${inn.length || gone.length ? `<button class="linkrow wclear" data-act="wclear"><span>Clear the ones that are in</span>${IC.arrow}</button>` : ""}</div>`;
 }
 
@@ -1361,31 +1373,44 @@ let moBack = null, moTimers = [], AC = null;
 const moLater = (f, ms) => moTimers.push(setTimeout(f, ms));
 function audioUnlock() {
   if (S.crew) return;
-  if (AC) { if (AC.state === "suspended" && AC.resume) AC.resume().catch(() => {}); return; }
+  if (AC) { if (AC.state !== "running" && AC.resume) AC.resume().catch(() => {}); return; }     // p3.6: a phone that put it to sleep ("interrupted") is woken too
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
   try { AC = new C(); if (AC.resume) AC.resume().catch(() => {}); } catch (e) { AC = null; }
 }
-document.addEventListener("pointerdown", audioUnlock, { passive: true });
-document.addEventListener("keydown", audioUnlock);
-function beep(fs) {
-  if (!watchGet().sound || !AC || AC.state !== "running") return;
-  try {
-    const t = AC.currentTime;
-    fs.forEach((f, i) => {
-      const o = AC.createOscillator(), g = AC.createGain(), s = t + i * 0.11;
-      o.type = "square"; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.08, s + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.07);
-      o.connect(g); g.connect(AC.destination); o.start(s); o.stop(s + 0.08);
-    });
-  } catch (e) {}
+// p3.6: "touched" = a tap or a key since the page last came on screen. Without one a phone plays no sound, and he may not be looking:
+// a shot found then waits behind a bar he opens himself. Sound is woken on the end of a tap as well as its start (a phone counts the end).
+let touched = false;
+const onGesture = () => { touched = true; audioUnlock(); };
+["pointerdown", "pointerup", "touchend", "click"].forEach(t => document.addEventListener(t, onGesture, { passive: true, capture: true }));
+document.addEventListener("keydown", onGesture, true);
+document.addEventListener("visibilitychange", () => { if (document.hidden) touched = false; });
+// fs: the notes; ts: when each starts, in seconds (default 0.11 apart). With ts the last note is held longer.
+function beep(fs, ts) {
+  if (!watchGet().sound || !AC) return;
+  const asked = Date.now();
+  const play = () => {
+    if (AC.state !== "running" || Date.now() - asked > 400) return;     // never a stale beep, minutes after the fact
+    try {
+      const t = AC.currentTime;
+      fs.forEach((f, i) => {
+        const o = AC.createOscillator(), g = AC.createGain(), s = t + (ts ? ts[i] : i * 0.11), len = ts && i === fs.length - 1 ? 0.16 : 0.07;
+        o.type = "square"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.08, s + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, s + len);
+        o.connect(g); g.connect(AC.destination); o.start(s); o.stop(s + len + 0.01);
+      });
+    } catch (e) {}
+  };
+  if (AC.state === "running") play(); else if (AC.resume) AC.resume().then(play).catch(() => {});
 }
 const anim = (el, kf, o) => (el && el.animate && motionOK()) ? el.animate(kf, Object.assign({ fill: "both" }, o)) : null;
 function moment() {
   const w = watchGet(), fresh = w.items.filter(x => x.state === "in" && !x.shown);
-  if (!fresh.length) return;
+  if (!fresh.length) return awayOff();
+  const a = document.activeElement, typing = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !(a.closest && a.closest("#moment"));
+  if (!touched && !typing && !S.sendAsk) return away(fresh.length);     // p3.6: found with no tap in this visit: it waits, unshown, behind the bar
+  awayOff();
   fresh.forEach(x => { x.shown = true; }); watchPut(w);
   const live = w.items.filter(x => x.state !== "gone"), inN = live.filter(x => x.state === "in").length;
-  const a = document.activeElement, typing = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !(a.closest && a.closest("#moment"));
   // Typing wins over everything, the last one included: a full screen would take his keystrokes (BUILD-PLAN 4.4 item 3).
   const last = live.length >= 2 && inN === live.length;
   const form = (typing || S.sendAsk) ? "stamp" : last ? "jackpot" : "scan";
@@ -1395,47 +1420,59 @@ function moment() {
   if (moOpen()) moClose(true);
   const head = form === "jackpot" ? `All ${live.length} in.` : fresh.length > 1 ? `${fresh.length} shot.` : "Shot.";
   const names = fresh.slice(0, 3).map(x => esc(x.d)).join("<br>") + (fresh.length > 3 ? `<br>and ${fresh.length - 3} more` : "");
-  const detail = fresh.length === 1 ? `<span id="moCount">${one.prev}</span> of ${one.o} staged · ${esc(one.order)}` : `${[...new Set(fresh.map(x => x.order))].map(esc).join(", ")}`;
+  const detail = fresh.length === 1 ? `${one.done} of ${one.o} in · ${esc(one.order)}` : `${[...new Set(fresh.map(x => x.order))].map(esc).join(", ")}`;     // p3.6: "in": it may be staged or already out
+  const from = Number(one.prev) || 0, to = Number(one.done) || Number(one.o) || 0;
+  const roll = form === "scan" && fresh.length === 1 && to > from && motionOK();     // p3.6: one item, with motion: the count rolls up on the big line
   const bars = live.length <= 10 ? `<div class="mo-t" aria-hidden="true">${live.map((x, i) => `<i class="${i < inN ? "f" : ""}"></i>`).join("")}</div>` : "";
   const el = document.createElement("div");
   el.id = "moment"; el.className = "mo"; el.dataset.form = form;
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "moH"); el.setAttribute("aria-describedby", "moD");
   el.innerHTML = `${form === "scan" ? '<div class="mo-line" aria-hidden="true"></div>' : ""}${form === "jackpot" ? '<div class="mo-wipe" aria-hidden="true"></div>' : ""}
-    <div class="mo-b"><h2 id="moH">${head}</h2>
-      ${form === "jackpot" ? `<p class="mo-j">Watch list clear.</p>` : ""}
+    <div class="mo-b"><div class="mo-hd"><h2 id="moH">${head}</h2>${roll ? `<div class="mo-roll" aria-hidden="true"><b id="moNum">${from}</b><span>of ${one.o}</span></div>` : ""}</div>
+      <div class="mo-r">${form === "jackpot" ? `<p class="mo-j">Watch list clear.</p>` : ""}
       <div class="mo-n">${names}</div>
       <p id="moD">${detail}</p><p>seen ${esc(clock(one.landedAt))}</p>
       ${bars}<p class="mo-c">${tally}</p>
-      <div class="mo-a"><button class="mo-ok" data-act="mook" aria-label="Nice, close">Nice</button><button class="mo-go" data-act="molist">See watch list ${IC.arrow}</button></div></div>`;
+      <div class="mo-a"><button class="mo-ok" data-act="mook" aria-label="Nice, close">Nice</button><button class="mo-go" data-act="molist">See watch list ${IC.arrow}</button></div></div></div>`;
   moBack = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   document.body.appendChild(el);
   ["app", "side"].forEach(id => { const n = $(id); if (n) { n.setAttribute("inert", ""); n.setAttribute("aria-hidden", "true"); } });
   try { el.querySelector(".mo-ok").focus({ preventScroll: true }); } catch (e) {}
-  const b = el.querySelector(".mo-b"), h = el.querySelector("#moH"), c = el.querySelector("#moCount");
-  const steps = () => {                                       // the count lands in at most 3 steps, 160 ms apart; text only
-    if (!c) return;
-    const from = Number(one.prev) || 0, to = Number(one.o) || 0, n = Math.min(3, Math.max(0, to - from));
-    if (!motionOK() || !n) { c.textContent = to; return; }
-    for (let i = 1; i <= n; i++) moLater(() => { c.textContent = i === n ? to : Math.round(from + (to - from) * i / n); }, 160 * i);
-  };
+  const b = el.querySelector(".mo-b"), h = el.querySelector("#moH"), r = el.querySelector(".mo-r");
   const fillBars = stagger => {
     const ii = [...el.querySelectorAll(".mo-t i.f")].slice(-fresh.length);
     ii.forEach((i, k) => anim(i, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: stagger ? k * 120 : 0, easing: "ease-out" }));
   };
-  if (!motionOK()) { steps(); if (c) c.textContent = one.o; return; }
-  if (form === "scan") {
+  if (!motionOK()) { beep(form === "jackpot" ? [1600, 2000, 2500] : [2100, 2100]); return; }     // p3.6: no motion is not no sound
+  const sweep = ms => anim(el.querySelector(".mo-line"), [{ transform: "translateY(-14px)" }, { transform: `translateY(${window.innerHeight}px)` }], { duration: ms, easing: ms > 380 ? "linear" : "ease-in" });
+  if (form === "scan" && roll) {
+    // The count climbs in at most 5 steps, 130 ms apart, a rising beep on each; 200 ms after the last it becomes "Shot." At most 0.86 s, then 0.2 s to settle.
+    const n = Math.min(5, to - from), T0 = 140, GAP = 130, end = T0 + (n - 1) * GAP + 200, num = el.querySelector("#moNum");
+    h.style.opacity = "0"; r.style.opacity = "0";
+    anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+    sweep(end);
+    for (let i = 1; i <= n; i++) moLater(() => { num.textContent = i === n ? to : Math.round(from + (to - from) * i / n); }, T0 + (i - 1) * GAP);
+    beep(Array.from({ length: n }, (_, i) => 1300 + i * 150).concat(2100), Array.from({ length: n }, (_, i) => (T0 + i * GAP) / 1000).concat(end / 1000));
+    moLater(() => {
+      const rl = el.querySelector(".mo-roll"); if (rl) rl.remove();
+      h.style.opacity = ""; r.style.opacity = "";
+      anim(h, [{ transform: "scale(1.15)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 200, easing: "ease-out" });
+      anim(r, [{ transform: "translateY(10px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
+      fillBars(false);
+    }, end);
+  } else if (form === "scan") {
     beep([2100, 2100]);
     anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
-    anim(el.querySelector(".mo-line"), [{ transform: "translateY(-4px)" }, { transform: `translateY(${window.innerHeight}px)` }], { duration: 380, easing: "ease-in" });
+    sweep(380);
     anim(b, [{ transform: "translateY(10px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, delay: 300, easing: "ease-out" });
-    moLater(() => { steps(); fillBars(false); }, 480);
+    moLater(() => fillBars(false), 480);
   } else {
     beep([1600, 2000, 2500]);
     el.style.background = "#E7524C";
     anim(b, [{ opacity: 0 }, { opacity: 0 }], { duration: 760 });
     moLater(() => { el.style.background = "#0B0B0B"; }, 260);
     moLater(() => { el.style.background = ""; anim(el.querySelector(".mo-wipe"), [{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: 420, easing: "ease-in-out" }); }, 520);
-    moLater(() => { anim(b, [{ opacity: 1 }, { opacity: 1 }], { duration: 1 }); anim(h, [{ transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" }); steps(); fillBars(true); }, 940);
+    moLater(() => { anim(b, [{ opacity: 1 }, { opacity: 1 }], { duration: 1 }); anim(h, [{ transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" }); fillBars(true); }, 940);
   }
 }
 function moClose(quiet) {
@@ -1446,6 +1483,25 @@ function moClose(quiet) {
   if (quiet) return;
   const b = moBack; moBack = null;
   if (b && document.contains(b)) { try { b.focus({ preventScroll: true }); } catch (e) {} } else focusHead();
+}
+// p3.6: the bar for a shot found with no tap in this visit. It names no item: opening it is the reveal, and the tap is what lets the phone play the sound.
+function away(n) {
+  let el = $("away");
+  if (!el) {
+    el = document.createElement("div"); el.id = "away"; el.className = "away"; el.setAttribute("role", "status"); document.body.appendChild(el);
+    anim(el, [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }], { duration: 200, easing: "ease-out" });
+  }
+  if (el.dataset.n !== String(n)) { el.dataset.n = n; el.innerHTML = `<button data-act="awayopen">${IC.eye}<span class="aw"><b>${n} shot while you were away.</b><span>Tap to see</span></span>${IC.arrow}</button>`; }
+  document.body.classList.add("has-away"); document.body.style.setProperty("--awh", (el.offsetHeight || 0) + "px");     // the page's own bottom bar moves up to clear it
+}
+function awayOff() {
+  const el = $("away"); if (!el) return;
+  el.remove(); document.body.classList.remove("has-away"); document.body.style.removeProperty("--awh");
+}
+function awaySync() {                                         // after a redraw: he may have removed or cleared the items it was counting
+  if (!$("away")) return;
+  const n = watchGet().items.filter(x => x.state === "in" && !x.shown).length;
+  if (n) away(n); else awayOff();
 }
 let stampT = 0;
 function stamp(fresh, tally, allIn) {
@@ -1524,6 +1580,7 @@ document.addEventListener("click", e => {
   else if (act === "mook") moClose();
   else if (act === "molist") { moClose(true); S.watchMsg = ""; go("watch"); }
   else if (act === "stampx") stampOff();
+  else if (act === "awayopen") { touched = true; audioUnlock(); awayOff(); moment(); }
   else if (act === "back") { if (history.state && history.state.screen && history.length > 1) history.back(); else go("order", true); }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { S.q = e.target.value; clearTimeout(qTimer); qTimer = setTimeout(paintOrder, 70); } });
@@ -1531,7 +1588,7 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "shortOnly") { S.shortOnly = t.checked; paintOrder(); }
   else if (t.id === "everyLine") { S.everyLine = t.checked; render(); }
-  else if (t.id === "wsound") { const w = watchGet(); w.sound = t.checked; watchPut(w); render(); }
+  else if (t.id === "wsound") { const w = watchGet(); w.sound = t.checked; watchPut(w); if (t.checked) { audioUnlock(); beep([2100, 2100]); } render(); }     // p3.6: switching it on plays the sound, so he knows what he gets
   else if (t.dataset && t.dataset.sel) { S.linkSel[t.dataset.sel] = t.checked; render(); }     // p3.2: the bar says at once whether these orders already have a link
   else if (t.dataset && t.dataset.pick) togglePick(t.dataset.pick, t.checked);
 });
@@ -1639,7 +1696,7 @@ setInterval(beat, TICK_MS);
 document.addEventListener("visibilitychange", beat);
 if (WIDE.addEventListener) WIDE.addEventListener("change", () => { if (S.screen !== "boot") render(); });     // crossing 960 px: the list moves into or out of its pane
 boot();
-setTimeout(() => { if (!S.crew && pin()) { moment(); watchTick(); } }, 1200);     // p3.5: an item that landed while the page was closed, or one due a read
+setTimeout(() => { if (!S.crew && pin()) { moment(); watchTick(); } }, 1200);     // p3.5: an item that landed while the page was closed, or one due a read (p3.6: with no tap yet, it waits behind the bar)
 // Offline copy: the same script the dashboard and Show Hours use. It keeps this page's shell on the phone so it opens with no signal;
 // the page then shows its last saved read. It never keeps or serves RentalWorks data.
 if ("serviceWorker" in navigator && location.origin === WORKER) {
