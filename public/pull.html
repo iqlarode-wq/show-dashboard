@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p3.1 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px) -->
+<!-- build: 2026-12-03 p3.3 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -138,6 +138,11 @@
   .linkbox { margin: 0 20px 12px 20px; padding: 12px 14px; border-radius: 16px; background: #FFFFFF; color: var(--ink); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
   .two { display: flex; gap: 8px; padding: 0 20px 14px 20px; }
   .two .mini { flex: 1; }
+  .two .mini svg { margin-right: 7px; }                                    /* p3.2: "Copied", with its tick */
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* said, not shown */
+  .wspin { display: inline-block; width: 15px; height: 15px; margin-left: 8px; vertical-align: -2px; }                 /* p3.2: a show being read */
+  .wspin svg { display: block; width: 15px; height: 15px; }
+  .mini.o.wide { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 52px; border-radius: 26px; font-size: 16px; }      /* p3.2: "Open order" while the bar holds the yellow action */
   .mini.y { background: var(--yellow); color: var(--ink); }
   .totnote { padding: 0 20px 12px 20px; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--line); }
 
@@ -215,6 +220,7 @@
   @keyframes pv { from { transform: translateX(-26px); opacity: .3; } }
   @media (prefers-reduced-motion: no-preference) {
     body { transition: background-color .18s ease; }
+    .wspin svg { animation: spin 1s linear infinite; }
     #app.nx .head, #app.nx #chg, #app.nx .list { animation: nx .18s ease-out; }
     #app.pv .head, #app.pv #chg, #app.pv .list { animation: pv .18s ease-out; }
   }
@@ -288,6 +294,7 @@ const S = { screen: "boot", order: "", data: null, model: null, view: "items", s
   scroll: {}, copied: "", crew: "", crewInfo: null, deal: null, dealFresh: false, diff: null, deptOpen: {}, missOpen: {}, showDone: false, showKo: false, everyLine: false, missView: "house",
   links: null, linkSel: {}, newLink: null, linkMsg: "", revokeAsk: "", checking: false,
   wh: "", set: [], showWait: "", dealSeq: 0,
+  dealAt: 0, dealBusy: false, dealErr: "", dealAsk: "", linkCopied: 0,     // p3.2: when the list on screen was saved, a re-read in flight (and for which order), a re-read that failed; "Copied" on the button
   sendAsk: false, sending: false, sendMsg: "", linkDays: 14 };     // p2.7: the "send these to crew?" question on Orders; how long a new link lasts          // p2.6: the warehouse filter on Orders, the orders picked to swipe between, a show being read
 const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
 
@@ -450,7 +457,7 @@ async function load(fresh) {
     keepVerdict(order, S.model, data);
     remember(order, data.header && data.header.description);
     if (S.screen === "loading" || S.screen === "boot") S.screen = "order";
-    if (!S.dealFresh || !S.deal || !S.deal.orders.some(o => o.order === order)) loadDeal(order);   // the saved list shows at once; it is re-read once per visit
+    if ((!S.dealFresh || !S.deal || !S.deal.orders.some(o => o.order === order)) && !(S.dealBusy && S.dealAsk === order)) loadDeal(order);   // the saved list shows at once; it is re-read once per visit
   } catch (e) {
     if (e.auth) authFail();
     else if (order === S.order) {
@@ -467,19 +474,62 @@ async function load(fresh) {
 // loud: the page opened on Orders (p2.6), so a refused PIN goes to the gate and a show that cannot be read says so.
 async function loadDeal(order, loud) {
   const my = ++S.dealSeq;                                     // the newest request wins: an older answer never replaces a newer show
+  S.dealBusy = true; S.dealErr = ""; S.dealAsk = order;
   try {
-    const d = await getJson(`/rw/deal?order=${encodeURIComponent(order)}`);
-    if (my !== S.dealSeq) return;
+    let d = null;
+    // p3.3: nothing on this phone for the show (a new phone, a crew phone, a show not looked at before): ask the worker for the copy it
+    // keeps (worker r22, marked `saved`). It comes back at once and is shown as a saved list; the live read follows. A worker that
+    // does not keep copies, or has none for this show, answers this first call with the live list, and that is the end of it.
+    if (!(S.deal && S.deal.orders.some(o => o.order === order))) {
+      const s = await getJson(`/rw/deal?order=${encodeURIComponent(order)}&saved=1`);
+      if (my !== S.dealSeq) { if (!S.crew && s && Array.isArray(s.orders) && !s.saved) dealKeep(s, true); return; }
+      if (!Array.isArray(s.orders)) throw new Error("the worker sent no order list");
+      if (s.saved) {
+        const copy = Object.assign({}, s); delete copy.saved;
+        const at = new Date(s.saved).getTime();
+        S.deal = copy; S.dealFresh = false; S.showWait = ""; S.dealAt = isNaN(at) ? 0 : at;
+        if (!S.crew) dealKeep(copy, false, S.dealAt || 1);      // on the phone too, with the time the worker read it
+        if (onOrders() || S.screen === "links") render();
+        if (onOrders()) checkAll();
+      } else d = s;
+    }
+    if (!d) d = await getJson(`/rw/deal?order=${encodeURIComponent(order)}`);
+    if (my !== S.dealSeq) { if (!S.crew && d && Array.isArray(d.orders)) dealKeep(d, true); return; }     // p3.2: no longer the show on screen, but 10 seconds of RentalWorks is worth keeping
     if (!Array.isArray(d.orders)) throw new Error("the worker sent no order list");
-    S.deal = d; S.dealFresh = true; S.showWait = "";
-    if (!S.crew) store.set("pull_deal", d);                   // a crew link only ever sees its own orders: never keep that short list as the show
+    S.deal = d; S.dealFresh = true; S.showWait = ""; S.dealAt = Date.now(); S.dealBusy = false;
+    if (!S.crew) dealKeep(d);                                 // a crew link only ever sees its own orders: never keep that short list as the show
     if (onOrders() || S.screen === "links") render();
     if (onOrders()) checkAll();                      // the Orders screen was opened before this answer came back
   } catch (e) {
     if (my !== S.dealSeq) return;
+    S.dealBusy = false;
     if (loud && e.auth) { authFail(); render(); return; }
+    if (!S.showWait && S.deal && !S.dealFresh) { S.dealErr = e.message; if (onOrders()) render(); }     // the saved list stays, and says it could not be updated
     if (S.showWait) { S.pickMsg = `Could not read this show's orders (${e.message}). Open order ${S.showWait} by number below.`; S.pickAt = "top"; S.showWait = ""; if (onOrders()) render(); }
   }
+}
+// ── p3.2: RentalWorks takes 10 to 15 seconds to list a big show, and the phone used to keep one list: looking at a second show
+// threw the first away, so going back meant the full wait again. Now the last six shows' lists stay on the phone (14 days at most).
+// A saved list shows at once, says when it was saved, and is read again behind it. "pull_deal" (the last show) is still written,
+// so the page before this one would find what it expects. ──
+const DEALS_MAX = 6, DEALS_MS = 14 * 86400000;
+function dealsAll() { const j = store.get("pull_deals", null); return j && Array.isArray(j.list) ? j.list.filter(x => x && x.d && Array.isArray(x.d.orders) && Date.now() - x.at < DEALS_MS) : []; }
+function dealSaved(order) {
+  const hit = dealsAll().find(x => x.d.orders.some(o => o.order === order));
+  if (hit) return hit;
+  const old = store.get("pull_deal", null);
+  return old && Array.isArray(old.orders) && old.orders.some(o => o.order === order) ? { at: 0, d: old } : null;
+}
+function dealKeep(d, late, at) {                              // late: an answer that came back after another show took the screen. at: when it was read, if not now
+  const ids = new Set(d.orders.map(o => o.order));
+  const l = dealsAll().filter(x => !x.d.orders.some(o => ids.has(o.order)));      // one copy of a show, whichever of its orders it was asked by
+  l.splice(late && l.length ? 1 : 0, 0, { at: at || Date.now(), d });
+  store.set("pull_deals", { list: l.slice(0, DEALS_MAX) }); if (!late) store.set("pull_deal", d);
+}
+function dealUse(order) {                                     // put the saved list for this order's show on screen, if the phone has one
+  if (S.crew) return false;
+  const k = dealSaved(order); if (!k) return false;
+  S.deal = k.d; S.dealAt = k.at; return true;
 }
 const isDone = o => /^(complete|closed|cancel)/i.test((o && o.status) || "");
 function dealOrders() { return S.deal ? S.deal.orders.filter(o => !S.crew || (S.crewInfo && S.crewInfo.orders.includes(o.order))) : []; }
@@ -518,6 +568,7 @@ function openOrder(order) {
   if (S.crew && S.crewInfo && !S.crewInfo.orders.includes(order)) { S.pickMsg = "This crew link does not cover order " + order + "."; S.pickAt = "top"; S.screen = "pick"; render(); return; }
   const fromPick = S.screen === "pick";
   setOrder(order, false);
+  if (!S.showWait && !(S.deal && S.deal.orders.some(o => o.order === order)) && dealUse(order)) S.dealFresh = false;     // p3.2
   try { history[fromPick ? "pushState" : "replaceState"]({ screen: "order", order }, "", urlOf()); } catch (e) {}
   render(); load(false);
 }
@@ -601,25 +652,31 @@ async function postLinks(qs, body) {
 }
 // batch: the orders ticked on Orders (p2.7, always a 14-day link). Without it: what is ticked on the Crew links screen, for S.linkDays days.
 // One tap makes one link: a second tap while the first is still out does nothing.
-async function makeLink(batch) {
-  const orders = batch || Object.keys(S.linkSel).filter(o => S.linkSel[o]);
+// p3.2: orders that already have a link never get a second one from the same tap. dup: "Make another" was chosen on purpose.
+const linkFor = orders => !S.links || !orders.length ? null
+  : S.links.filter(c => Array.isArray(c.orders) && c.orders.length === orders.length && orders.every(o => c.orders.includes(o))).sort((a, b) => new Date(b.expires) - new Date(a.expires))[0] || null;
+const linkTicked = () => Object.keys(S.linkSel).filter(o => S.linkSel[o]);
+function showLink(c) { S.newLink = { code: c.code, link: WORKER + "/pull?c=" + c.code, orders: c.orders, old: c.expires }; S.linkSel = {}; c.orders.forEach(o => { S.linkSel[o] = true; }); S.sendAsk = false; S.linkMsg = ""; S.revokeAsk = ""; S.linkCopied = 0; }
+async function makeLink(batch, dup) {
+  const orders = batch || linkTicked();
   if (!orders.length) { S.linkMsg = "Tick at least one order."; render(); return; }
   if (S.sending) return;
+  if (!dup && linkFor(orders)) { render(); return; }
   S.sending = true; render();
   let made = false;
   try {
     const label = ((S.deal && S.deal.deal) || (S.data && S.data.header && S.data.header.description) || "").replace(/\s*#\s*$/, "").slice(0, 80);
     const j = await postLinks("", { orders, label, days: batch ? 14 : S.linkDays });
-    S.links = j.codes || []; S.newLink = { code: j.code, link: j.link, orders }; S.linkMsg = ""; made = true;
+    S.links = j.codes || []; S.newLink = { code: j.code, link: j.link, orders }; S.linkMsg = ""; S.linkCopied = 0; made = true;
   } catch (e) { if (e.auth) authFail(); else if (batch) S.sendMsg = "Could not make the link: " + e.message; else S.linkMsg = "Could not make the link: " + e.message; }
   S.sending = false;
   if (made && batch && onOrders()) { S.sendAsk = false; S.sendMsg = ""; S.linkSel = {}; orders.forEach(o => { S.linkSel[o] = true; }); S.revokeAsk = ""; go("links"); }   // the link, with Copy and Share
-  else render();
+  else { render(); if (made) { window.scrollTo(0, 0); focusHead(); } }     // p3.2: the screen is now the link: start at its top
 }
 const mdy = d => new Date(d).toLocaleDateString([], { month: "numeric", day: "numeric" });
 function openLinks() {                                        // the Crew links screen, starting from the picked orders (or the order on screen)
   S.linkSel = {}; (onOrders() && pickedNow.length ? pickedNow : S.order ? [S.order] : []).forEach(o => { S.linkSel[o] = true; });
-  S.sendAsk = false; S.sendMsg = ""; S.newLink = null; S.linkMsg = ""; S.revokeAsk = ""; S.links = null; go("links"); loadLinks();
+  S.sendAsk = false; S.sendMsg = ""; S.newLink = null; S.linkMsg = ""; S.revokeAsk = ""; S.links = null; S.linkCopied = 0; go("links"); loadLinks();
 }
 async function revokeLink(code) {
   if (S.revokeAsk !== code) { S.revokeAsk = code; render(); return; }
@@ -732,8 +789,11 @@ function renderPick() {
   pickableNow = canPick ? open.map(o => o.order) : []; pickedNow = pickableNow.filter(o => S.set.includes(o));
   const meta = o => [shortDesc(o.description || o.desc || (verd[o.order] && verd[o.order].desc) || ""), whs.length > 1 && !wh ? whName(o, verd) : "", o.status && !done(o) ? "" : o.status].filter(Boolean).join(" · ");
   const inner = o => `<span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc(meta(o))}</span></span>${verdictPill(o.order)}`;
+  // p3.2: on the phone, once one order is ticked the whole row ticks and unticks (the recording: a tap on the next row opened it instead).
+  // View opens them. With the list in its own pane (laptop) a click on a row still opens it: there the list is the way around.
+  const tickMode = pickedNow.length > 0 && !sideOn;
   const orow = o => pickableNow.includes(o.order) && all.includes(o)
-    ? `<div class="row pk"><label class="pkl"><input type="checkbox" data-pick="${esc(o.order)}" aria-label="Pick order ${esc(o.order)}"${S.set.includes(o.order) ? " checked" : ""}></label><button class="rowbtn" data-act="recent" data-order="${esc(o.order)}">${inner(o)}</button></div>`
+    ? `<div class="row pk"><label class="pkl"><input type="checkbox" data-pick="${esc(o.order)}" aria-label="Pick order ${esc(o.order)}"${S.set.includes(o.order) ? " checked" : ""}></label><button class="rowbtn" ${tickMode ? `data-act="picktap" aria-pressed="${S.set.includes(o.order)}"` : `data-act="recent"`} data-order="${esc(o.order)}">${inner(o)}</button></div>`
     : `<button class="row${canPick ? " ind" : ""}" data-act="recent" data-order="${esc(o.order)}">${inner(o)}</button>`;
   let show = ""; const shown = new Set(all.map(o => o.order));
   const showName = all.length ? (S.deal.deal || "").replace(/\s*#\s*$/, "") : "";
@@ -745,13 +805,15 @@ function renderPick() {
   const tabs = whs.length > 1 ? `<div class="tabs txt" role="group" aria-label="Warehouse">` + [["", "All", all.filter(o => !done(o)).length]].concat(whs.map(x => [x[0], x[0], x[1]]))
     .map(([k, l, n]) => `<button class="tab" data-act="wh" data-w="${esc(k)}" aria-pressed="${wh === k}" aria-label="${esc(k ? l : "All warehouses")}, ${plural(n, "open order")}"><span>${esc(l)}<small>${n}</small></span><i></i></button>`).join("") + `</div>` : "";
   const ats = open.map(o => verd[o.order] && new Date(verd[o.order].at).getTime()).filter(t => t && !isNaN(t));
-  const asof = S.showWait ? "" : S.checking ? "checking…" : open.length && ats.length === open.length ? "as of " + when(new Date(Math.min(...ats)).toISOString()) : "";
-  const sub = t => `${esc(S.showWait ? "Reading this show's orders…" : t)}${asof ? " · " + asof : ""}`;
+  const kept = !S.showWait && !!S.deal && !S.dealFresh;      // p3.2: the list on screen is a saved copy (p3.3: this phone's, or the worker's, crew links too)
+  const keptAt = S.dealAt ? "saved " + when(new Date(S.dealAt).toISOString()) : "saved list";
+  const asof = S.showWait ? "" : kept && S.dealBusy ? keptAt + ", updating…" : kept && S.dealErr ? keptAt + ", could not update" : S.checking ? "checking…" : open.length && ats.length === open.length ? "as of " + when(new Date(Math.min(...ats)).toISOString()) : "";
+  const sub = t => `${esc(S.showWait ? "Reading this show's orders from RentalWorks…" : t)}${S.showWait ? `<span class="wspin">${IC.refresh}</span>` : ""}${asof ? " · " + esc(asof) : ""}`;
   // The bar under the list once something is ticked. Crew: view only. PM (p2.7): view, or send the same batch to crew.
   // "Send to crew" asks one thing in place: make a 14-day link for exactly these, or customize (other orders, another length).
   // If a link for exactly these orders is already in use, that one is offered again instead of making a second.
   const nP = pickedNow.length, these = nP === 1 ? "this order" : "these " + nP;
-  const count = `<div class="t1">${nP} picked</div><div class="t2">${WIDE.matches ? (nP > 1 ? "arrow keys move between them" : "tick another to move between them") : nP > 1 ? "swipe between them" : "tick another to swipe"}</div>`;
+  const count = `<div class="t1">${nP} picked</div><div class="t2">${WIDE.matches ? (nP > 1 ? "arrow keys move between them" : "tick another to move between them") : nP > 1 ? "Tap a row to add or remove it. View, then swipe between them." : "Tap another row to add it."}</div>`;
   const viewBtn = `<button class="cta" data-act="viewset">View${nP > 1 ? " " + nP : ""} ${IC.arrow}</button>`;
   let bar = "";
   if (nP && S.crew) bar = `<div class="bar"><div role="status">${count}</div><span class="barbtns"><button class="lnk" data-act="pickclear">Clear</button>${viewBtn}</span></div>`;
@@ -777,16 +839,20 @@ function renderPick() {
       ${tabs}${S.pickMsg ? `<div class="info"${lineTop}>${esc(S.pickMsg)}</div>` : ""}
       <div class="list"${lineTop}>${show}${rest.length ? (show ? `<div class="sec">Also on this link</div>` : "") + rest.map(orow).join("") : ""}</div>${bar}`;
   }
-  const recent = rec.filter(r => !shown.has(r.order));
-  const lists = show || recent.length || tabs;
+  // p3.2: while a show is being read for the first time on this phone: say how long it takes, offer the one order known to be on it,
+  // and show no other show's orders (the recording: "Recent: 373978", another show's order, sat under this show's name).
+  const recent = S.showWait ? [] : rec.filter(r => !shown.has(r.order));
+  const waitInfo = S.showWait ? `<div class="info" role="status" style="border-top:1px solid var(--line)"><p>This can take 10 to 15 seconds for a big show.</p><p>After the first time, this phone keeps the list and opens it at once.</p></div>` : "";
+  const waitRow = S.showWait ? `<button class="row" data-act="recent" data-order="${esc(S.showWait)}"><span class="who"><span class="nm">${esc(S.showWait)}</span><span class="mt">Open this order while the list loads</span></span>${verdictPill(S.showWait)}</button>` : "";
+  const lists = show || recent.length || tabs || waitRow;
   const entry = `<div class="ordf"${lists ? ' style="padding-top:16px"' : ""}><label class="f">${lists ? "Another order number" : "Order number"}<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
-      ${msg("entry")}<button class="cta wide" data-act="open">Open order ${IC.arrow}</button></div>`;
+      ${msg("entry")}<button class="${bar ? "mini o wide" : "cta wide"}" data-act="open">Open order ${IC.arrow}</button></div>`;
   return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a>${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
     <div class="head"><h1>Orders</h1><div class="sub">${sub(showName || "Pick a RentalWorks order")}</div></div>
-    ${tabs}${msg("top")}
+    ${tabs}${msg("top")}${waitInfo}
     ${lists ? "" : entry}
-    <div class="list"${lists && !tabs ? ' style="border-top:1px solid var(--line)"' : ""}>${show}${recent.length ? `<div class="sec">${show || tabs ? "Other recent orders" : "Recent"}</div>` + recent.map(orow).join("") : ""}
-      ${S.model || S.deal ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
+    <div class="list"${lists && !tabs && !waitInfo ? ' style="border-top:1px solid var(--line)"' : ""}>${show}${waitRow}${recent.length ? `<div class="sec">${show || tabs ? "Other recent orders" : "Recent"}</div>` + recent.map(orow).join("") : ""}
+      ${(S.model || S.deal) && !S.showWait ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
       ${lists ? entry : ""}</div>${bar}`;
 }
 function renderLoading() {
@@ -974,27 +1040,50 @@ function renderChanges() {
 }
 
 // ── Crew links (PIN only) ──
+// p3.2: two states, one yellow action each.
+//  The link (S.newLink): the link, Copy (yellow) and Share. No tick list and no Make button: in the recording that button sat under
+//  a link just made and was taken for the next step, which made a second link for the same orders. "Make another link" opens the form.
+//  The form: tick orders, pick a length, Make (yellow). If the ticked orders already have a link the bar says so and the yellow
+//  action is "Use that link"; "Make another" is there, as an outline, for a second link made on purpose.
 function renderLinks() {
   let orders = S.deal ? S.deal.orders.filter(o => !isDone(o)) : [];
   if (S.order && !orders.some(o => o.order === S.order)) orders = [{ order: S.order, description: (S.data && S.data.header && S.data.header.description) || "" }].concat(orders);
   orders = orders.slice().sort((x, y) => Number(x.order) - Number(y.order));        // p2.8: oldest first, the same order as the Orders screen
   const short = mdy;
   const nl = S.newLink;
+  const top = `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>`;
+  const note = S.linkMsg ? `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(S.linkMsg)}</div>` : "";
+  const inUse = `<div class="sec">Links in use${S.links ? " (" + S.links.length + ")" : ""}</div>
+      ${!S.links ? `<div class="none">Loading…</div>` : !S.links.length ? `<div class="none">None yet.</div>` : S.links.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.orders.join(", "))}</span><span class="mt">${esc([c.label, "ends " + short(c.expires), "code ends " + c.code.slice(-4), nl && nl.code === c.code ? "shown above" : ""].filter(Boolean).join(" · "))}</span></span><button class="mini o" data-act="revoke" data-code="${esc(c.code)}">${S.revokeAsk === c.code ? "Tap again" : "Switch off"}</button></div>`).join("")}`;
+  if (nl) {
+    const cur = (S.links || []).find(c => c.code === nl.code), ends = nl.old || (cur && cur.expires);
+    return `${top}
+    <div class="head"><h1 class="sm">${nl.old ? "Link in use" : "Link ready"}</h1><div class="sub s">This link opens Pull Status for ${nl.orders.length === 1 ? "this order" : "these orders"} and nothing else: no dashboard, no other orders.</div></div>
+    ${note}
+    <div class="sec" style="border-top:1px solid var(--line)">${nl.old ? "Link in use for" : "New link for"} ${esc(nl.orders.join(", "))}${ends ? " · ends " + esc(short(ends)) : ""}</div><div style="height:12px"></div><div class="linkbox" id="linkText">${esc(nl.link)}</div>
+    <div class="two"><button class="mini y" data-act="copylink">${S.linkCopied ? IC.check + "Copied" : "Copy link"}</button>${navigator.share ? `<button class="mini o" data-act="sharelink">Share</button>` : ""}</div>${S.linkCopied ? `<span class="vh" role="status">Link copied.</span>` : ""}
+    <div class="list" style="border-top:1px solid var(--line)">
+      <button class="linkrow" data-act="linkmore"><span>Make another link</span>${IC.arrow}</button>
+      ${inUse}
+    </div>`;
+  }
+  const sel = linkTicked(), same = linkFor(sel), checking = S.links === null && !S.linkMsg;
   const days = `<div class="sec">How long it lasts</div><div class="tabs txt" role="group" aria-label="How long the link lasts" style="border-top:none">` +
     [3, 7, 14, 30].map(d => `<button class="tab" data-act="days" data-d="${d}" aria-pressed="${S.linkDays === d}"><span>${d} days</span><i></i></button>`).join("") + `</div>`;
-  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+  const bar = same
+    ? `<div class="bar col" role="group" aria-label="Already has a link"><div role="status"><div class="t1">${sel.length === 1 ? "This order already has a link" : "These " + sel.length + " orders already have a link"}</div><div class="t2">It ends ${esc(short(same.expires))}. Use it again, or make another.</div></div>
+      <div class="pair"><button class="mini o" data-act="makelink" data-dup="1"${S.sending ? " disabled" : ""}>${S.sending ? "Making…" : "Make another"}</button><button class="cta" data-act="uselink" data-code="${esc(same.code)}">Use that link ${IC.arrow}</button></div></div>`
+    : `<div class="bar col"><button class="cta wide" data-act="makelink"${S.sending || checking ? " disabled" : ""}>${S.sending ? "Making…" : checking ? "Checking…" : `Make a ${S.linkDays}-day link`} ${IC.arrow}</button></div>`;
+  return `${top}
     <div class="head"><h1 class="sm">Crew links</h1><div class="sub s">A link opens Pull Status for the orders you tick and nothing else: no dashboard, no other orders. It ends by itself after ${S.linkDays} days.</div></div>
-    ${S.linkMsg ? `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(S.linkMsg)}</div>` : ""}
-    ${nl ? `<div class="sec" style="border-top:1px solid var(--line)">${nl.old ? "Link in use for" : "New link for"} ${esc(nl.orders.join(", "))}${nl.old ? " \u00B7 ends " + esc(short(nl.old)) : ""}</div><div style="height:12px"></div><div class="linkbox" id="linkText">${esc(nl.link)}</div>
-      <div class="two"><button class="mini y" data-act="copylink">Copy link</button>${navigator.share ? `<button class="mini o" data-act="sharelink">Share</button>` : ""}</div>` : ""}
+    ${note}
     <div class="list">
-      <div class="sec"${nl ? "" : ` style="border-top:1px solid var(--line)"`}>Orders on a new link</div>
+      <div class="sec" style="border-top:1px solid var(--line)">Orders on a new link</div>
       ${orders.map(o => `<label class="row"><span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc(o.description || "")}</span></span><input type="checkbox" data-sel="${esc(o.order)}"${S.linkSel[o.order] ? " checked" : ""}></label>`).join("")}
       ${days}
-      <div class="sec">Links in use${S.links ? " (" + S.links.length + ")" : ""}</div>
-      ${!S.links ? `<div class="none">Loading…</div>` : !S.links.length ? `<div class="none">None yet.</div>` : S.links.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.orders.join(", "))}</span><span class="mt">${esc([c.label, "ends " + short(c.expires), "code ends " + c.code.slice(-4)].filter(Boolean).join(" · "))}</span></span><button class="mini o" data-act="revoke" data-code="${esc(c.code)}">${S.revokeAsk === c.code ? "Tap again" : "Switch off"}</button></div>`).join("")}
+      ${inUse}
     </div>
-    <div class="bar col"><button class="cta wide" data-act="makelink"${S.sending ? " disabled" : ""}>${S.sending ? "Making\u2026" : `Make a ${S.linkDays}-day link`} ${IC.arrow}</button></div>`;
+    ${bar}`;
 }
 
 const NEEDS_MODEL = { order: 1, item: 1, missing: 1, summary: 1, changes: 1, links: 1 };
@@ -1095,6 +1184,12 @@ function copyMissing() {
   try { navigator.clipboard.writeText(text).then(() => set("Copied " + plural(M.short.length, "line") + "."), fallback); } catch (e) { fallback(); }
 }
 
+// The picked set is always part of what the list shows now: a tick drops any that are out of sight. on: leave out to flip.
+function togglePick(order, on) {
+  const want = on === undefined ? !S.set.includes(order) : !!on;
+  S.sendAsk = false; S.sendMsg = "";                          // the question was about the batch as it was
+  saveSet(S.set.filter(o => pickableNow.includes(o) && o !== order).concat(want ? [order] : [])); render();
+}
 // ════════ taps, typing, back ════════
 let qTimer = 0;
 document.addEventListener("click", e => {
@@ -1104,6 +1199,7 @@ document.addEventListener("click", e => {
   if (act === "pin") tryPin();
   else if (act === "open") openOrder(($("ordInput") || {}).value);
   else if (act === "recent") { S.sendAsk = false; openOrder(el.dataset.order); }
+  else if (act === "picktap") togglePick(el.dataset.order);
   else if (act === "orders") { S.pickMsg = ""; S.pickAt = "top"; go("pick"); checkAll(); }
   else if (act === "order") go("order");
   else if (act === "refresh") load(true);
@@ -1123,14 +1219,22 @@ document.addEventListener("click", e => {
   else if (act === "sendask") { if (!S.crew && pickedNow.length) { S.sendAsk = true; S.sendMsg = ""; S.linkMsg = ""; S.links = null; S.linkDays = 14; render(); focusOn('.bar [data-act="sendcustom"]'); loadLinks(); } }
   else if (act === "sendcancel") { S.sendAsk = false; S.sendMsg = ""; render(); focusOn('.bar [data-act="sendask"]'); }
   else if (act === "sendmake") { if (S.sendAsk && pickedNow.length) makeLink(pickedNow.slice()); }
-  else if (act === "senduse") { const c = (S.links || []).find(x => x.code === el.dataset.code); if (c) { S.newLink = { code: c.code, link: WORKER + "/pull?c=" + c.code, orders: c.orders, old: c.expires }; S.linkSel = {}; c.orders.forEach(o => { S.linkSel[o] = true; }); S.sendAsk = false; S.linkMsg = ""; S.revokeAsk = ""; go("links"); } }
+  else if (act === "senduse") { const c = (S.links || []).find(x => x.code === el.dataset.code); if (c) { showLink(c); go("links"); } }
+  else if (act === "uselink") { const c = (S.links || []).find(x => x.code === el.dataset.code); if (c) { showLink(c); render(); window.scrollTo(0, 0); focusHead(); } }
+  else if (act === "linkmore") { S.newLink = null; S.linkMsg = ""; S.linkCopied = 0; render(); window.scrollTo(0, 0); focusHead(); }
   else if (act === "sendcustom") openLinks();
   else if (act === "days") { S.linkDays = Number(el.dataset.d) || 14; render(); }
   else if (act === "setgo") { const i = S.set.indexOf(el.dataset.order), j = S.set.indexOf(S.order); if (i >= 0) switchOrder(el.dataset.order, i < j ? -1 : 1); }
   else if (act === "links") openLinks();
-  else if (act === "makelink") makeLink();
+  else if (act === "makelink") makeLink(null, el.dataset.dup === "1");
   else if (act === "revoke") revokeLink(el.dataset.code);
-  else if (act === "copylink") { if (S.newLink) copyText(S.newLink.link, "Link copied.", m => { S.linkMsg = m; render(); }); }
+  else if (act === "copylink") {                              // p3.2: the answer is on the button itself for two seconds; nothing on the screen moves
+    if (S.newLink) copyText(S.newLink.link, "Link copied.", m => {
+      if (m !== "Link copied.") { S.linkMsg = m; render(); return; }
+      const at = S.linkCopied = Date.now(); S.linkMsg = ""; render();
+      setTimeout(() => { if (S.linkCopied === at) { S.linkCopied = 0; if (S.screen === "links") render(); } }, 2000);
+    });
+  }
   else if (act === "sharelink") { if (S.newLink && navigator.share) navigator.share({ title: "Pull Status", text: "Pull Status for " + S.newLink.orders.join(", "), url: S.newLink.link }).catch(() => {}); }
   else if (act === "ko") { S.showKo = !S.showKo; render(); }
   else if (act === "showdone") { S.showDone = !S.showDone; render(); }
@@ -1142,11 +1246,8 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "shortOnly") { S.shortOnly = t.checked; paintOrder(); }
   else if (t.id === "everyLine") { S.everyLine = t.checked; render(); }
-  else if (t.dataset && t.dataset.sel) { S.linkSel[t.dataset.sel] = t.checked; }
-  else if (t.dataset && t.dataset.pick) {                     // the picked set is always part of what the list shows now: a tick drops any that are out of sight
-    S.sendAsk = false; S.sendMsg = "";                        // the question was about the batch as it was
-    saveSet(S.set.filter(o => pickableNow.includes(o) && o !== t.dataset.pick).concat(t.checked ? [t.dataset.pick] : [])); render();
-  }
+  else if (t.dataset && t.dataset.sel) { S.linkSel[t.dataset.sel] = t.checked; render(); }     // p3.2: the bar says at once whether these orders already have a link
+  else if (t.dataset && t.dataset.pick) togglePick(t.dataset.pick, t.checked);
 });
 document.addEventListener("keydown", e => {
   if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && S.screen === "order" && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) { stepOrder(e.key === "ArrowRight" ? 1 : -1); return; }
@@ -1207,6 +1308,7 @@ async function boot() {
     try { history.replaceState(history.state, "", location.pathname + (ORDER_RE.test(fromUrl) ? "?order=" + fromUrl : "")); } catch (e) {}
   } else S.crew = pin() ? "" : (CODE_RE.test(store.raw("pull_crew")) ? store.raw("pull_crew") : "");
   S.deal = store.get("pull_deal", null); if (!S.deal || !Array.isArray(S.deal.orders)) S.deal = null;
+  { const k0 = S.deal && dealsAll().find(x => x.d.order === S.deal.order); S.dealAt = k0 ? k0.at : 0; }
   const kw = store.get("pull_wh", null); S.wh = kw && kw.w && Date.now() - kw.at < 12 * 3600000 ? String(kw.w) : "";     // the warehouse filter lasts a working day
   const ks = store.get("pull_set", null); S.set = ks && Array.isArray(ks.orders) ? ks.orders.filter(o => ORDER_RE.test(o)) : [];
   if (S.crew) {
@@ -1231,7 +1333,8 @@ async function boot() {
   // a bare /pull is the show last looked at. The saved list shows at once and is read again straight away.
   const show = ((params && params.get("show")) || "").trim(), last = store.raw("pull_order");
   const key = ORDER_RE.test(show) ? show : ORDER_RE.test(last) ? last : (S.deal && ORDER_RE.test(S.deal.order) ? S.deal.order : "");
-  if (key && !(S.deal && S.deal.orders.some(o => o.order === key))) { S.deal = null; S.showWait = key; }
+  if (key && !(S.deal && S.deal.orders.some(o => o.order === key)) && !dealUse(key)) { S.deal = null; S.showWait = key; }     // p3.2: any show this phone has kept opens at once
+  S.dealBusy = !!key;                                         // loadDeal below is about to ask
   S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {}
   render();
   if (key) { loadDeal(key, true); if (S.deal) checkAll(); }

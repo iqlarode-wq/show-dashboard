@@ -12,6 +12,8 @@
 //      and crew links themselves: /rw/status, /rw/deal and /rw/crew/me with ?crew=<code> answer WITHOUT the PIN, for that code's orders only.
 // r19: /rw/status also carries header.showShip, the show's ship date as Airtable has it (Events "Booth Ship Date", matched by quote number).
 // r21: /rw/deal also says which warehouse each order pulls from (warehouse, wh = its short code), so Pull Status can show one warehouse at a time.
+// r22: every show list read from RentalWorks is also kept in KV (DASH_NOTES key rw_shows). /rw/deal?...&saved=1 answers from that copy at once,
+//      marked `saved`; a plain /rw/deal is still always RentalWorks. A live read of an order whose deal is known skips the "find the order" call.
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -432,28 +434,74 @@ async function rwStatusCached(env, order, fresh) {
 // r18: the other orders on the same RentalWorks deal (a show usually has several: main booth, adds, a second booth).
 const RW_DEAL_MS = 5 * 60 * 1000;
 const rwDeals = new Map();                // order number → { at, body }
-async function rwDealOrders(env, orderNo) {
+// ── r22: show lists kept in KV ──
+// Measured 2026-12-03 in RentalWorks itself: finding one big order takes about 3 seconds and listing its deal 5 to 7 more
+// (asking for fewer fields is refused with HTTP 400), so the first open of a show cost 9 to 12 seconds on every device.
+// Every list read from RentalWorks is now also kept in KV: DASH_NOTES key rw_shows = { shows: { <dealId>: { at, body } } }, 40 shows, 14 days.
+// Two uses. Both are optional, and any KV trouble falls back to exactly what r21 did:
+//  1. /rw/deal?order=N&saved=1 answers from that copy at once, with `saved: <ISO time it was read>`. The page shows it as a saved
+//     list and asks again without saved=1 for the live one. A plain /rw/deal never answers from KV.
+//  2. A live read of an order whose deal is in the copy goes straight to "list the deal" and skips "find the order".
+// One key for all shows (read, change, write): two shows saved in the same instant can lose one of the two writes. It is a
+// convenience copy, so the cost is one slow open; nothing else reads it.
+const RW_SHOWS_KEY = 'rw_shows', RW_SHOWS_MAX = 40, RW_SHOWS_MS = 14 * 24 * 3600 * 1000, RW_SHOWS_REWRITE_MS = 15 * 60 * 1000;
+const RW_DEALID_RE = /^[A-Za-z0-9]{4,24}$/;
+async function rwShowsLoad(env) {
+  let j = null; try { j = JSON.parse((await env.DASH_NOTES.get(RW_SHOWS_KEY)) || '{}'); } catch (e) { j = null; }
+  if (!j || typeof j.shows !== 'object' || !j.shows || Array.isArray(j.shows)) j = { shows: {} };
+  const now = Date.now();
+  for (const k of Object.keys(j.shows)) { const s = j.shows[k]; if (!RW_DEALID_RE.test(k) || !s || !s.body || !Array.isArray(s.body.orders) || !(now - s.at < RW_SHOWS_MS)) delete j.shows[k]; }
+  return j;
+}
+function rwShowOf(j, orderNo) {
+  for (const k of Object.keys(j.shows)) if (j.shows[k].body.orders.some(o => o && o.order === orderNo)) return { dealId: k, at: j.shows[k].at, body: j.shows[k].body };
+  return null;
+}
+async function rwShowsSave(env, dealId, body) {
+  const j = await rwShowsLoad(env), was = j.shows[dealId], now = Date.now();
+  // An unchanged list is written again only every 15 minutes: `at` (the "saved" time the page shows) stays close to the last
+  // time RentalWorks confirmed it, and KV writes stay far below the plan's daily allowance.
+  if (was && now - was.at < RW_SHOWS_REWRITE_MS && was.body.deal === body.deal && JSON.stringify(was.body.orders) === JSON.stringify(body.orders)) return;
+  j.shows[dealId] = { at: now, body: { ok: true, deal: body.deal, orders: body.orders } };
+  for (const k of Object.keys(j.shows).sort((x, y) => j.shows[y].at - j.shows[x].at).slice(RW_SHOWS_MAX)) delete j.shows[k];
+  await env.DASH_NOTES.put(RW_SHOWS_KEY, JSON.stringify(j));
+}
+async function rwDealOrders(env, orderNo, wantSaved) {
   const saved = rwDeals.get(orderNo);
   if (saved && Date.now() - saved.at < RW_DEAL_MS) return saved.body;
-  const { vi, hit } = await rwFindOrder(env, orderNo);
+  let known = null;                                           // r22: what KV holds for this order's show, if anything
+  if (env.DASH_NOTES) { try { known = rwShowOf(await rwShowsLoad(env), orderNo); } catch (e) { known = null; } }
+  if (wantSaved && known) return Object.assign({}, known.body, { order: orderNo, saved: new Date(known.at).toISOString() });
   const cell = (r, ix, f) => (f in ix && r[ix[f]] != null) ? String(r[ix[f]]).trim() : '';
-  const dealId = cell(hit, vi, 'DealId');
   // r21: the same lookup already names each order's warehouse (Warehouse "Nashville", WarehouseCode "TN"); pass it on. Empty when RentalWorks sends none.
   const one = (r, ix, no) => ({ order: no, description: cell(r, ix, 'Description'), status: cell(r, ix, 'Status'), warehouse: cell(r, ix, 'Warehouse').slice(0, 60), wh: cell(r, ix, 'WarehouseCode').slice(0, 12) });
-  let orders = [one(hit, vi, orderNo)];
-  if (/^[A-Za-z0-9]{4,24}$/.test(dealId)) {
+  const listDeal = async dealId => {
     const d = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
       pagesize: '60', searchfieldoperators: ['='], searchfields: ['DealId'], searchfieldvalues: [dealId], searchfieldtypes: ['text']
     }));
     const di = rwIndex(d);
-    const list = ((d && d.Rows) || []).filter(r => cell(r, di, 'DealId') === dealId && /^\d{4,8}$/.test(cell(r, di, 'OrderNumber')))
-      .map(r => one(r, di, cell(r, di, 'OrderNumber')));
-    if (list.some(o => o.order === orderNo)) orders = list;
+    const rows = ((d && d.Rows) || []).filter(r => cell(r, di, 'DealId') === dealId && /^\d{4,8}$/.test(cell(r, di, 'OrderNumber')));
+    const mine = rows.find(r => cell(r, di, 'OrderNumber') === orderNo);
+    return { has: !!mine, deal: mine ? cell(mine, di, 'Deal') : '', list: rows.map(r => one(r, di, cell(r, di, 'OrderNumber'))) };
+  };
+  let orders = null, deal = '', dealId = '';
+  if (known) {                                                // r22: the deal is known, so ask for its list directly (one RentalWorks call, not two)
+    const l = await listDeal(known.dealId);
+    if (l.has) { orders = l.list; deal = l.deal; dealId = known.dealId; }      // not on that deal any more: fall through and find it the long way
+  }
+  if (!orders) {
+    const { vi, hit } = await rwFindOrder(env, orderNo);
+    dealId = cell(hit, vi, 'DealId'); deal = cell(hit, vi, 'Deal');
+    orders = [one(hit, vi, orderNo)];
+    if (RW_DEALID_RE.test(dealId)) { const l = await listDeal(dealId); if (l.has) orders = l.list; }
   }
   orders.sort((a, b) => Number(b.order) - Number(a.order));
-  const body = { ok: true, order: orderNo, deal: cell(hit, vi, 'Deal'), orders };
-  rwDeals.set(orderNo, { at: Date.now(), body });
-  while (rwDeals.size > 20) rwDeals.delete(rwDeals.keys().next().value);
+  const body = { ok: true, order: orderNo, deal, orders };
+  const at = Date.now();
+  for (const o of orders) rwDeals.set(o.order, { at, body: Object.assign({}, body, { order: o.order }) });      // r22: any order on the show finds the same answer for 5 minutes
+  rwDeals.set(orderNo, { at, body });
+  while (rwDeals.size > 300) rwDeals.delete(rwDeals.keys().next().value);
+  if (env.DASH_NOTES && RW_DEALID_RE.test(dealId)) { try { await rwShowsSave(env, dealId, body); } catch (e) {} }     // never fails the request
   return body;
 }
 
@@ -468,7 +516,7 @@ async function handleRwStatus(request, url, env, cors) {
     if (!env.DASH_PIN) return json({ ok: false, error: 'This route needs the dashboard PIN to be set on the worker.' }, 503);
     const order = rwOrderParam(url);
     if (!order) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
-    if (url.pathname === '/rw/deal') return json(await rwDealOrders(env, order));
+    if (url.pathname === '/rw/deal') return json(await rwDealOrders(env, order, url.searchParams.get('saved') === '1'));
     return json(await rwStatusCached(env, order, url.searchParams.get('fresh') === '1'));
   } catch (e) {
     return json({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, (e && e.rwStatus) || 500);
@@ -537,7 +585,7 @@ async function handleRwCrew(request, url, env, cors) {
     if (!order) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
     if (!entry.orders.includes(order)) return json({ ok: false, error: 'This crew link does not cover order ' + order + '.' }, 403);
     if (url.pathname === '/rw/status') return json(await rwStatusCached(env, order, false));
-    const d = await rwDealOrders(env, order);
+    const d = await rwDealOrders(env, order, url.searchParams.get('saved') === '1');
     return json(Object.assign({}, d, { orders: d.orders.filter(o => entry.orders.includes(o.order)) }));
   } catch (e) {
     return json({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, (e && e.rwStatus) || 500);
