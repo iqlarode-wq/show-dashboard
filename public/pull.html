@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-03 p3.0 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list) -->
+<!-- build: 2026-12-03 p3.1 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -69,7 +69,7 @@
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 8px 20px; border-bottom: 1px solid var(--line); text-align: left; text-decoration: none; }
   .row .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
   .row .nm { font-size: 16px; font-weight: 500; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-  .row .mt { font-size: 12px; color: var(--sub); overflow-wrap: anywhere; }
+  .row .mt { font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }      /* p3.1: was 12 px, and half of all the text on the page */
   .row .rt { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; flex: none; }
   .row .rt .v { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .row.q { cursor: default; }
@@ -170,6 +170,12 @@
   .bar .pair .mini { font-size: 14px; }
   .bar .t2.yl { color: var(--yellow); }
   .bar .lnk { min-height: 44px; padding: 0 10px; font-size: 13px; font-weight: 500; color: #FFFFFF; text-decoration: underline; text-underline-offset: 3px; }
+  /* p3.1: the bar that stays at the top of a long list. It takes no room in the page: a sticky anchor of no height holds it. */
+  .mini0 { position: sticky; top: 0; height: 0; z-index: 3; }
+  .minibar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .minibar .mi { display: flex; align-items: baseline; gap: 10px; min-height: 44px; min-width: 0; flex: 1; text-align: left; font-size: 14px; font-weight: 500; }
+  .minibar .mi b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .minibar .mini { min-height: 40px; }
   /* ════════ p3.0: the laptop layout (design review 2026-12-03, proposal A). Everything in this block is inside
      min-width: 960px except the three lines that keep the new pieces out of sight on a phone. ════════ */
   #side, .cols, .colh { display: none; }
@@ -186,7 +192,7 @@
     body.panes #app { margin: 0 0 0 380px; }
     body.panes #app .top .back[data-act="orders"] { visibility: hidden; }      /* the list it goes back to is already on the left */
     /* The gear list as a table: item, I-code, lines, staged of ordered, in house, status. One line per row. */
-    .colh { display: grid; position: sticky; top: 0; z-index: 1; padding: 9px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; }
+    .colh { display: grid; position: sticky; top: 52px; z-index: 1; padding: 9px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; }
     .colh, #list .row:not(.dep) { grid-template-columns: minmax(0, 1fr) 96px 52px 96px 76px 168px; gap: 0 16px; align-items: center; }
     .colh span:nth-child(n+3):nth-child(-n+5), .colh span:last-child { text-align: right; }
     #list .row:not(.dep) { display: grid; min-height: 40px; padding-top: 5px; padding-bottom: 5px; }
@@ -645,7 +651,7 @@ function setScreen(name) {
   const m = document.querySelector('meta[name="theme-color"]');
   if (m) m.setAttribute("content", { order: "#F26419", item: "#E7524C", summary: "#0B0B0B", missing: "#CE0A1F" }[theme]);
 }
-function statTxt() { return !S.data ? "" : (S.crew ? "Crew view · " : "") + (S.loading ? "Refreshing…" : "As of " + clock(S.data.fetchedAt) + " · " + ago(S.data.fetchedAt)); }
+function statTxt() { return !S.data ? "" : (S.crew ? "Crew view · " : "") + (S.loading ? "Refreshing…" : ["As of " + clock(S.data.fetchedAt), ago(S.data.fetchedAt)].filter(Boolean).join(" · ")); }
 function paintStat() { const el = $("stat"); if (el) el.textContent = statTxt(); const r = $("refBtn"); if (r) r.classList.toggle("spin", S.loading); }
 function placesTxt(M) {
   const bits = []; if (M.places.length) bits.push(plural(M.places.length, "kit")); if (M.loose.length) bits.push(M.loose.length + " loose");
@@ -844,6 +850,7 @@ function renderOrder() {
     <div id="chg"></div>
     <div class="srch two"><input id="q" type="search" placeholder="Search gear" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}">
       <label class="tog${S.shortOnly ? " on" : ""}" id="sotog"><input type="checkbox" id="shortOnly"${S.shortOnly ? " checked" : ""}>${IC.check}<span id="sotxt">Short only</span></label></div>
+    <div class="mini0"><div class="minibar" id="mini" hidden><button class="mi" data-act="totop" aria-label="Back to the top of this order"><b id="miniNo"></b><span id="miniV"></span></button><button class="mini o" data-act="tosearch">Search</button></div></div>
     <div class="tabs txt" role="group" aria-label="View" id="vtabs"></div>
     <div id="err"></div>
     <div class="colh" aria-hidden="true"><span>Item</span><span>I-code</span><span id="colLn">Lines</span><span>Staged</span><span>In house</span><span>Status</span></div>
@@ -855,6 +862,7 @@ function paintOrder() {
   const M = S.model, T = M.tot, h = S.data.header || {}, wait = M.vendor.length + M.misc.length;
   $("verdict").textContent = verdictWord(verdictOf(M, S.data));
   paintSet();
+  $("miniNo").textContent = S.order; $("miniV").textContent = $("verdict").textContent; paintMini();
   $("vsub").textContent = `${S.order} · ${h.description || ""}`;
   $("chg").innerHTML = S.diff ? `<button class="linkrow" data-act="changes" style="border-top:1px solid var(--line);margin-bottom:14px"><span>Since ${esc(when(S.diff.from))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button>` : "";
   $("vtabs").innerHTML = viewTabs();
@@ -939,7 +947,7 @@ function renderSummary() {
     <div class="totnote">Kit header lines are left out of the count. RentalWorks stages what is inside them.</div>
     <div class="info"><p>${esc(h.description || "")}</p><p>${esc([h.warehouse, h.status, shipTxt(h)].filter(Boolean).join(" \u00B7 "))}</p>${fix ? `<p>${esc(fix)}</p>` : ""}<p>Pick ${esc(shortDate(h.pickDate, h.pickTime))} · Start ${esc(shortDate(h.startDate, h.startTime))} · Stop ${esc(shortDate(h.stopDate, h.stopTime))}</p></div>
     <button class="linkrow" data-act="missing"><span>${esc(missTxt(M))}</span>${IC.arrow}</button>
-    ${S.diff ? `<button class="linkrow" data-act="changes"><span>Moved ${esc(when(S.diff.from))} to ${esc(when(S.diff.to))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button>` : ""}
+    ${S.diff ? `<button class="linkrow" data-act="changes"><span>Since ${esc(when(S.diff.from))}: ${esc(diffTxt(S.diff))}</span>${IC.arrow}</button>` : ""}
     ${S.crew ? "" : `<button class="linkrow" data-act="links"><span>Crew links</span>${IC.arrow}</button>`}
     <div class="list">
       ${deps}
@@ -990,6 +998,15 @@ function renderLinks() {
 }
 
 const NEEDS_MODEL = { order: 1, item: 1, missing: 1, summary: 1, changes: 1, links: 1 };
+// ── p3.1: a long list (400 to 800 lines) scrolls the order's name, the search and the tabs away. Once the search box has left
+// the screen a thin bar takes the top: which order this is and its verdict (tap: back to the top), and Search (tap: the search box). ──
+function paintMini() {
+  const m = $("mini"); if (!m) return;
+  const s = document.querySelector("#app .srch");
+  const show = S.screen === "order" && !!s && s.getBoundingClientRect().bottom < 0;
+  if (m.hidden === show) m.hidden = !show;
+}
+window.addEventListener("scroll", paintMini, { passive: true });
 // ── p3.0: the laptop layout. From 960 px wide the Orders list lives in a pane on the left (#side) and stays there; the order,
 // an item, the summary and the rest open beside it in #app. The screens and their rules are the same ones the phone uses:
 // "pick" simply has nothing of its own to show in the main pane, because its list is already on the left. ──
@@ -1090,6 +1107,8 @@ document.addEventListener("click", e => {
   else if (act === "orders") { S.pickMsg = ""; S.pickAt = "top"; go("pick"); checkAll(); }
   else if (act === "order") go("order");
   else if (act === "refresh") load(true);
+  else if (act === "totop") window.scrollTo(0, 0);
+  else if (act === "tosearch") { window.scrollTo(0, 0); const q = $("q"); if (q) { q.focus(); q.select(); } }
   else if (act === "view") { S.view = el.dataset.v; paintOrder(); }
   else if (act === "dept") { S.deptOpen[el.dataset.d] = !S.deptOpen[el.dataset.d]; paintOrder(); }
   else if (act === "mview") { S.missView = el.dataset.v; S.copied = ""; render(); }
