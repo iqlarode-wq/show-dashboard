@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-04 p3.7 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
+<!-- build: 2026-12-04 p3.8 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -195,6 +195,8 @@
   .f { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; }
   .gate input, .ordf input { height: 56px; padding: 0 16px; border-radius: 16px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 20px; width: 100%; }
   .gate input:focus, .ordf input:focus { outline: none; border-color: var(--black); }
+  .gnote { font-size: 13px; font-weight: 500; line-height: 1.45; }                                      /* p3.8: what happens to a password, said before the button */
+  .glink { align-self: flex-start; min-height: 44px; padding: 0; font-size: 14px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
   .ordf { display: flex; flex-direction: column; gap: 12px; padding: 0 20px 16px 20px; }
   /* p2.6: Orders is the way in. Warehouse tabs narrow the list; a tick adds an order to the set; on an order the set rides under the top row. */
   #app { overflow-x: clip; }
@@ -294,6 +296,12 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 const pin = () => store.raw("dash_pin");
+// p3.8: a PM signed in with their own RentalWorks login. The device keeps only the session the worker gave and the username they typed.
+const PM_RE = /^pm_[A-Za-z0-9_-]{43}$/;
+const pmSess = () => { const p = store.get("pull_pm", null); return p && PM_RE.test(String(p.session || "")) ? p : null; };
+const isPm = () => !!pin() || !!pmSess();                   // the PM's view (Iq with the PIN, or a signed-in PM), as against a crew link
+const pmOnly = () => !pin() && !S.crew && !!pmSess();       // signed in with RentalWorks and no PIN on this device
+const pmHdr = () => pmOnly() ? { Authorization: "Bearer " + pmSess().session } : {};
 const CODE_RE = /^[A-HJ-NP-Z2-9]{12}$/;
 const ORDER_RE = /^\d{4,8}$/;
 function hl(text, toks) {
@@ -343,7 +351,8 @@ const S = { screen: "boot", order: "", data: null, model: null, view: "items", s
   dealAt: 0, dealBusy: false, dealErr: "", dealAsk: "", linkCopied: 0,     // p3.2: when the list on screen was saved, a re-read in flight (and for which order), a re-read that failed; "Copied" on the button
   sendAsk: false, sending: false, sendMsg: "", linkDays: 14,
   watchMsg: "", pendItem: "" };                               // p3.5: a watch list message (a limit reached); an item to open once its order has loaded     // p2.7: the "send these to crew?" question on Orders; how long a new link lasts          // p2.6: the warehouse filter on Orders, the orders picked to swipe between, a show being read
-const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : "key=" + encodeURIComponent(pin());
+const auth = () => S.crew ? "crew=" + encodeURIComponent(S.crew) : pin() ? "key=" + encodeURIComponent(pin()) : "";      // p3.8: a signed-in PM sends a header instead
+const withAuth = path => auth() ? path + (path.includes("?") ? "&" : "?") + auth() : path;
 
 // ════════ model: turn RentalWorks' rows into lines, items and a status for each ════════
 // A line is "there" when staged + out + returned covers what was ordered (so it stays right after the truck leaves and after it comes back).
@@ -474,8 +483,11 @@ function diffTxt(df) {
 
 // ════════ worker calls ════════
 async function getJson(path) {
-  const res = await fetch(`${WORKER}${path}${path.includes("?") ? "&" : "?"}${auth()}`, { cache: "no-store" });
-  if (res.status === 401) { const e = new Error(S.crew ? "Crew link refused" : "PIN rejected"); e.auth = true; throw e; }
+  const res = await fetch(WORKER + withAuth(path), { cache: "no-store", headers: pmHdr() });
+  if (res.status === 401) {
+    if (pmOnly()) { let b = null; try { b = await res.json(); } catch (x) {} S.reloginMsg = (b && b.error) || ""; }
+    const e = new Error(S.crew ? "Crew link refused" : pmOnly() ? (S.reloginMsg || "Sign in again.") : "PIN rejected"); e.auth = true; throw e;
+  }
   let j = null; try { j = await res.json(); } catch (e) { j = null; }
   if (!j || !j.ok) { const e = new Error((j && j.error) || ("The worker answered HTTP " + res.status + ".")); e.status = res.status; e.none = !!(j && j.none); throw e; }
   return j;
@@ -487,7 +499,11 @@ async function fetchStatus(order, fresh) {
 }
 function authFail() {
   if (S.crew) { store.del("pull_crew"); store.del("pull_crew_info"); S.screen = "ended"; }
-  else { store.del("dash_pin"); S.screen = "gate"; S.gateMsg = "PIN no longer valid. Enter it again."; }
+  else if (pmOnly()) {                                        // p3.8: RentalWorks ended the sign-in. The same person signs back in: keep their lists.
+    S.gateUser = pmSess().user; store.del("pull_pm"); S.gateMode = "rw"; S.screen = "gate";
+    S.gateMsg = /RentalWorks ended/.test(S.reloginMsg || "") ? S.reloginMsg : "RentalWorks ended your sign-in. Sign in again.";
+  }
+  else { store.del("dash_pin"); S.screen = "gate"; S.gateMode = "pin"; S.gateMsg = "PIN no longer valid. Enter it again."; }      // p3.8: back to the PIN form, not the RentalWorks one
 }
 function keepVerdict(order, M, data) { const v = store.get("pull_verdicts", {}); v[order] = verdictOf(M, data); const ks = Object.keys(v); if (ks.length > 24) delete v[ks[0]]; store.set("pull_verdicts", v); }
 async function load(fresh) {
@@ -633,7 +649,7 @@ function setOrder(order, keep) {
 }
 // ── p2.6: the picked set. Tick orders on the Orders screen, then move between them: swipe, tap a number, or the arrow keys. ──
 // The address always names the order on screen (/pull?order=N) and is bare on Orders, so reload and Back land where you were.
-const NO_ORDER = { pick: 1, gate: 1, ended: 1, boot: 1, watch: 1, shows: 1 };
+const NO_ORDER = { pick: 1, gate: 1, ended: 1, boot: 1, watch: 1, shows: 1, signout: 1, pms: 1 };
 function urlOf() { return location.pathname + (S.order && !NO_ORDER[S.screen] ? "?order=" + S.order : ""); }
 function saveSet(a) { S.set = [...new Set(a)].filter(o => ORDER_RE.test(o)).sort((x, y) => Number(x) - Number(y)); store.set("pull_set", { orders: S.set, at: Date.now() }); }
 const setActive = () => S.set.length > 1 && S.set.includes(S.order) && (!S.crew || !!(S.crewInfo && S.set.every(o => S.crewInfo.orders.includes(o))));
@@ -693,7 +709,7 @@ async function loadLinks() {
   if (S.screen === "links" || S.screen === "gate" || (onOrders() && S.sendAsk)) render();
 }
 async function postLinks(qs, body) {
-  const res = await fetch(`${WORKER}/rw/crew?${qs ? qs + "&" : ""}${auth()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(WORKER + withAuth("/rw/crew" + (qs ? "?" + qs : "")), { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, pmHdr()), body: body ? JSON.stringify(body) : undefined });
   if (res.status === 401) { const e = new Error("PIN rejected"); e.auth = true; throw e; }
   let j = null; try { j = await res.json(); } catch (e) { j = null; }
   if (!j || !j.ok) throw new Error((j && j.error) || ("The worker answered HTTP " + res.status + "."));
@@ -750,7 +766,7 @@ const IC = {
 };
 const CLS = { K: "Kit header", KI: "Kit item", KO: "Kit option", C: "Complete", CI: "Part of a complete", CO: "Complete option", I: "Item", M: "Custom / misc" };
 const ORDER = { bad: 0, part: 1, vend: 2, misc: 3, kit: 4, over: 5, ok: 6 };
-const THEME = { item: "item", missing: "missing", summary: "summary", changes: "summary", links: "summary", watch: "summary" };
+const THEME = { item: "item", missing: "missing", summary: "summary", changes: "summary", links: "summary", watch: "summary", signout: "summary", pms: "summary" };
 const app = () => $("app");
 function setScreen(name) {
   const theme = THEME[name] || "order";
@@ -802,12 +818,104 @@ function lineRow(x, right, indent, toks) {
 const lineRight = x => `${x.hdr || x.cat === "closed" ? "" : `<span class="v">${x.done}/${x.o}</span>`}${linePill(x)}`;
 const needs = c => c === "short" || c === "vendor" || c === "misc";
 
+function homeLink() {
+  return pmOnly() ? `<span class="back"><span>Signed in as ${esc(pmSess().user)}</span></span>` : `<a class="back" href="/">${IC.back}<span>Dashboard</span></a>`;
+}
+// p3.8: two forms on one gate. RentalWorks sign-in (the default: every PM has a RentalWorks login) and the dashboard PIN (Iq).
+// The line about the password sits above the button: what happens to it is said before it is sent.
 function renderGate() {
-  return `<div class="gate">
-    <div class="head" style="padding:0"><h1 class="sm">Pull Status</h1><div class="sub s">${esc(S.gateMsg || "Enter the dashboard PIN once on this device.")}</div></div>
+  if (S.gateMode === "pin") return `<div class="gate">
+    <div class="head" style="padding:0"><h1 class="sm">Pull Status</h1><div class="sub s" role="status">${esc(S.gateMsg || "Enter the dashboard PIN once on this device.")}</div></div>
     <label class="f">PIN<input id="pinInput" type="password" inputmode="numeric" autocomplete="off"></label>
     <button class="cta wide" data-act="pin">Unlock ${IC.arrow}</button>
+    <button class="glink" data-act="gaterw">Sign in with RentalWorks instead</button>
   </div>`;
+  return `<div class="gate">
+    <div class="head" style="padding:0"><h1 class="sm">Pull Status</h1><div class="sub s" role="status">${esc(S.gateMsg || "Sign in with your RentalWorks login.")}</div></div>
+    <label class="f">RentalWorks username<input id="rwUser" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(S.gateUser || "")}"></label>
+    <label class="f">Password<input id="rwPass" type="password" autocomplete="current-password"></label>
+    <p class="gnote">Your password is used once to sign in to RentalWorks and is not kept. The Show Ops worker keeps the sign-in RentalWorks gives back, so it can read orders as you. “Sign out and forget” removes it.</p>
+    <button class="cta wide" data-act="signin"${S.signing ? " disabled" : ""}>${S.signing ? "Signing in…" : "Sign in"} ${IC.arrow}</button>
+    <button class="glink" data-act="gatepin">Have the dashboard PIN?</button>
+  </div>`;
+}
+async function trySignIn() {
+  const u = $("rwUser"), p = $("rwPass"), user = u ? u.value.trim() : "";
+  let pass = p ? p.value : "";
+  if (p) p.value = "";                                        // out of the field before anything else happens
+  S.gateUser = user;
+  if (!user || !pass) { pass = ""; S.gateMsg = "Enter your RentalWorks username and password."; render(); focusOn(user ? "#rwPass" : "#rwUser"); return; }
+  if (S.signing) return;
+  S.signing = true; render();
+  let res = null, j = null;
+  try {
+    const body = JSON.stringify({ user, password: pass }); pass = "";
+    res = await fetch(`${WORKER}/rw/signin`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    try { j = await res.json(); } catch (e) { j = null; }
+  } catch (e) { S.signing = false; S.gateMsg = "Network error. Check the connection and sign in again."; render(); focusOn("#rwPass"); return; }
+  S.signing = false;
+  if (res.ok && j && j.ok && PM_RE.test(String(j.session || ""))) {
+    store.set("pull_pm", { session: j.session, user: String(j.user || user).slice(0, 80) });
+    S.gateMsg = ""; S.gateUser = ""; S.screen = "boot"; boot(); return;
+  }
+  S.gateMsg = res.status === 503 && j && j.off ? "PM sign-in is not switched on yet. Use the dashboard PIN." : (j && j.error) || ("Sign-in did not work (HTTP " + res.status + ").");
+  render(); focusOn("#rwPass");
+}
+// p3.8: sign out. "On this device" ends this device's session and clears what Pull Status kept here; "forget" also deletes the
+// RentalWorks sign-in, the crew links and the saved lists on the worker. Either way the next person on this device starts clean.
+function renderSignout() {
+  const p = pmSess();
+  const msg = S.outMsg ? `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(S.outMsg)}</div>` : "";
+  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+    <div class="head"><h1 class="sm">Sign out</h1><div class="sub s">Signed in as ${esc(p ? p.user : "")} on this device.</div></div>${msg}
+    <div class="ordf" style="padding-top:16px${msg ? "" : ";border-top:1px solid var(--line)"}">
+      <button class="cta wide" data-act="signout"${S.outBusy ? " disabled" : ""}>${S.outBusy === "out" ? "Signing out…" : "Sign out on this device"} ${IC.arrow}</button>
+      <p class="gnote">This device forgets you, your watch list and your saved shows. Your crew links keep working.</p>
+      <button class="mini o wide" data-act="forget"${S.outBusy ? " disabled" : ""}>${S.outBusy === "forget" ? "Deleting…" : S.forgetAsk ? "Tap again to forget" : "Sign out and forget my sign-in"}</button>
+      <p class="gnote" role="status">${S.forgetAsk ? "This deletes your RentalWorks sign-in, your crew links and your saved lists on the worker. Your crew links stop working." : "Also deletes your RentalWorks sign-in, your crew links and your saved lists on the worker."}</p>
+    </div>`;
+}
+function deviceClear() { try { Object.keys(localStorage).filter(k => k.indexOf("pull_") === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+async function doSignOut(forget) {
+  if (!pmSess() || S.outBusy) return;
+  S.outBusy = forget ? "forget" : "out"; S.outMsg = ""; render();
+  let ok = false;
+  try { const res = await fetch(`${WORKER}/rw/signout${forget ? "?forget=1" : ""}`, { method: "POST", headers: pmHdr() }); ok = res.ok || res.status === 401; } catch (e) { ok = false; }
+  S.outBusy = "";
+  if (forget && !ok) { S.forgetAsk = false; S.outMsg = "Could not reach the worker, so nothing was deleted. Try again."; render(); return; }
+  deviceClear();
+  try { sessionStorage.setItem("pull_gate_msg", forget ? "Signed out. Your RentalWorks sign-in, crew links and saved lists were deleted." : "Signed out on this device."); } catch (e) {}
+  restartPage();                                             // start again from nothing: no list, no order, no state from the last person
+}
+function restartPage() { location.replace(location.pathname); }
+// p3.8, PIN only: the PMs who have signed in, and switching one off (two taps, like a crew link).
+async function loadPms() {
+  S.pmsMsg = "";
+  try { const j = await getJson("/rw/pms"); S.pmsList = j.pms || []; S.pmsOff = false; }
+  catch (e) { if (e.auth) authFail(); else if (e.status === 503) { S.pmsOff = true; S.pmsList = []; } else S.pmsMsg = "Could not read the list: " + e.message; }
+  if (S.screen === "pms" || S.screen === "links" || S.screen === "gate") render();
+}
+async function pmOff(n, user) {
+  if (S.pmOffAsk !== n) { S.pmOffAsk = n; render(); return; }
+  S.pmOffAsk = 0;
+  try {
+    const res = await fetch(WORKER + withAuth(`/rw/pms?revoke=${n}&user=${encodeURIComponent(user)}`), { method: "POST" });
+    if (res.status === 401) { authFail(); render(); return; }
+    let j = null; try { j = await res.json(); } catch (e) { j = null; }
+    if (!j || !j.ok) { S.pmsMsg = (j && j.error) || "Could not switch that off."; loadPms(); return; }
+    S.pmsList = j.pms || []; S.pmsMsg = user + " is switched off.";
+  } catch (e) { S.pmsMsg = "Network error. Check the connection."; }
+  render();
+}
+function renderPms() {
+  const L = S.pmsList;
+  const msg = S.pmsMsg ? `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(S.pmsMsg)}</div>` : "";
+  const rows = S.pmsOff ? `<div class="none">PM sign-in is not switched on yet. Set the secret RW_VAULT_KEY on the worker to switch it on.</div>`
+    : !L ? `<div class="none">Loading…</div>` : !L.length ? `<div class="none">Nobody has signed in yet.</div>`
+    : L.map(p => `<div class="row q"><span class="who"><span class="nm">${esc(p.user)}</span><span class="mt">${esc(["since " + mdy(p.since), "last used " + ago(p.seen), plural(Number(p.devices) || 0, "device"), p.ended ? "RentalWorks ended this sign-in" : ""].filter(Boolean).join(" \u00B7 "))}</span></span><button class="mini o" data-act="pmoff" data-n="${esc(p.n)}" data-user="${esc(p.user)}" aria-label="${S.pmOffAsk === p.n ? "Tap again to switch off " : "Switch off "}${esc(p.user)}">${S.pmOffAsk === p.n ? "Tap again" : "Switch off"}</button></div>`).join("");
+  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+    <div class="head"><h1 class="sm">PMs signed in</h1><div class="sub s">People using Pull Status with their own RentalWorks login. Switching one off deletes their sign-in, their crew links and their saved lists on the worker.</div></div>
+    ${msg}<div class="list"${msg ? "" : ' style="border-top:1px solid var(--line)"'}>${rows}</div>`;
 }
 function renderEnded() {
   return `<div class="gate"><div class="head" style="padding:0"><h1 class="sm">Link ended</h1><div class="sub s">This crew link is not valid any more. Ask your project manager for a new one.</div></div></div>`;
@@ -900,7 +1008,7 @@ function renderPick() {
   const lists = show || recent.length || tabs || waitRow;
   const entry = `<div class="ordf"${lists ? ' style="padding-top:16px"' : ""}><label class="f">${lists ? "Another order number" : "Order number"}<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
       ${msg("entry")}<button class="${bar ? "mini o wide" : "cta wide"}" data-act="open">Open order ${IC.arrow}</button></div>`;
-  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a>${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
+  return `<div class="top">${homeLink()}${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
     <div class="head"><h1>Orders</h1><div class="sub">${sub(showName || "Pick a RentalWorks order")}</div></div>
     ${tabs}${msg("top")}${waitInfo}
     ${lists || quiet ? "" : entry}
@@ -908,6 +1016,7 @@ function renderPick() {
       ${(S.model || S.deal) && !S.showWait ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
       ${!S.crew && !S.showWait ? `<button class="linkrow" data-act="watchlist"${lists || S.model || S.deal ? "" : ' style="border-top:1px solid var(--line)"'}><span>${esc(watchLabel())}</span>${IC.arrow}</button>` : ""}
       ${!S.crew && !S.showWait && !S.mineNone ? `<button class="linkrow" data-act="myshows"><span>${S.mine && Array.isArray(S.mine.shows) ? "My shows: " + S.mine.shows.length : "My shows"}</span>${IC.arrow}</button>` : ""}
+      ${pmOnly() && !S.showWait ? `<button class="linkrow" data-act="signoutask"><span>Sign out</span>${IC.arrow}</button>` : ""}
       ${lists ? entry : ""}</div>${bar}`;
 }
 // ════════ p3.7: My shows ════════
@@ -921,7 +1030,7 @@ const MINE_WORDS = { wait: "Reading your shows from RentalWorks. About 5 seconds
   more: "Showing the first 200 orders on your name." };
 function mineKept() { const k = store.get("pull_mine", null); return k && k.body && Array.isArray(k.body.shows) && Date.now() - k.at < MINE_KEEP ? k : null; }
 async function loadMine() {
-  if (S.crew || !pin() || S.mineBusy || S.mineNone) return;
+  if (S.crew || !isPm() || S.mineBusy || S.mineNone) return;
   S.mineBusy = true; S.mineErr = ""; S.mineWaitFull = false;
   setTimeout(() => { if (S.mineBusy && !S.mine) { S.mineWaitFull = true; if (S.screen === "shows") render(); } }, 500);     // the half-second hold (p3.4)
   if (S.screen === "shows") render();
@@ -958,13 +1067,14 @@ function showMeta(s) {
     plural(Number(s.orders) || 0, "order") + " on your name", (s.wh || []).join(", ")].filter(Boolean).join(" \u00B7 ");
 }
 // The headline is the next call, not the screen's name. Three cases; the screen's spoken name stays "My shows".
+const dealLabel = d => String(d || "").replace(/\s*#\s*$/, "").trim();
 function mineHead(shows) {
   if (!shows.length) return { h: "No shows on your name", sub: "" };
   const on = shows.filter(s => s.loadIn && dayDiff(s.loadIn) <= 0);
   const total = plural(shows.length, "show") + " on your name";
-  if (on.length) return { h: plural(on.length, "show") + " on now", sub: on.map(s => s.deal).join(", ") + " \u00B7 " + total };
+  if (on.length) return { h: plural(on.length, "show") + " on now", sub: on.map(s => dealLabel(s.deal)).join(", ") + " \u00B7 " + total };
   const next = shows.find(s => s.loadIn);
-  if (next) { const d = dayDiff(next.loadIn); return { h: d === 0 ? "Load-in today" : d === 1 ? "Load-in tomorrow" : "Load-in in " + d + " days", sub: next.deal + " \u00B7 " + total }; }
+  if (next) { const d = dayDiff(next.loadIn); return { h: d === 0 ? "Load-in today" : d === 1 ? "Load-in tomorrow" : "Load-in in " + d + " days", sub: dealLabel(next.deal) + " \u00B7 " + total }; }
   return { h: "My shows", sub: total };
 }
 function renderShows() {
@@ -972,10 +1082,11 @@ function renderShows() {
   const savedAt = S.mineSaved ? clock(S.mineSaved) : "";
   const stat = S.mineBusy ? (savedAt ? `Saved ${savedAt}. Reading RentalWorks…` : shows ? "Reading RentalWorks…" : "") : m && m.fetchedAt ? ["As of " + clock(m.fetchedAt), ago(m.fetchedAt)].filter(Boolean).join(" \u00B7 ") : "";
   // Laptop: the Orders pane on the left already has the Dashboard link, the order box and the Watch list; the main pane does not repeat them.
-  const top = `<div class="top">${sideOn ? "<span></span>" : `<a class="back" href="/">${IC.back}<span>Dashboard</span></a>`}
+  const top = `<div class="top">${sideOn ? "<span></span>" : `${homeLink()}`}
       <button class="statbtn${S.mineBusy ? " spin" : ""}" data-act="minerefresh" aria-label="Read my shows again from RentalWorks"><span class="stat">${esc(stat)}</span>${IC.refresh}</button></div>`;
   const tail = sideOn ? "" : `<button class="linkrow" data-act="showsorders"><span>Open an order by number</span>${IC.arrow}</button>
-      <button class="linkrow" data-act="watchlist"><span>${esc(watchLabel())}</span>${IC.arrow}</button>`;
+      <button class="linkrow" data-act="watchlist"><span>${esc(watchLabel())}</span>${IC.arrow}</button>
+      ${pmOnly() ? `<button class="linkrow" data-act="signoutask"><span>Sign out</span>${IC.arrow}</button>` : ""}`;
   const head = (h, sub) => `<div class="head"><h1 aria-label="${esc(h === "My shows" ? h : h + ", My shows")}">${esc(h)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   if (!shows) {
     const waiting = S.mineBusy && !S.mineErr;
@@ -986,7 +1097,7 @@ function renderShows() {
   const hd = mineHead(shows);
   const msgs = [S.mineErr && savedAt ? MINE_WORDS.downSaved(savedAt) : S.mineErr && m.fetchedAt ? MINE_WORDS.downSaved(clock(m.fetchedAt)) : "", m.more ? MINE_WORDS.more : ""].filter(Boolean);
   const info = msgs.map((t, i) => `<div class="info"${i === 0 ? ' style="border-top:1px solid var(--line)"' : ""}>${esc(t)}</div>`).join("");
-  const rows = shows.length ? shows.map(s => `<button class="row" data-act="showopen" data-order="${esc(s.order)}"><span class="who"><span class="nm">${esc(s.deal || "Order " + s.order)}</span><span class="mt">${esc(showMeta(s))}</span></span>${IC.arrow}</button>`).join("")
+  const rows = shows.length ? shows.map(s => `<button class="row" data-act="showopen" data-order="${esc(s.order)}"><span class="who"><span class="nm">${esc(dealLabel(s.deal) || "Order " + s.order)}</span><span class="mt">${esc(showMeta(s))}</span></span>${IC.arrow}</button>`).join("")
     : `<div class="none">${esc(MINE_WORDS.empty)}</div>`;
   return top + head(hd.h, esc(hd.sub)) + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${rows}${tail}</div>`;
 }
@@ -1239,6 +1350,7 @@ function renderLinks() {
       ${orders.map(o => `<label class="row"><span class="who"><span class="nm">${esc(o.order)}</span><span class="mt">${esc(o.description || "")}</span></span><input type="checkbox" data-sel="${esc(o.order)}"${S.linkSel[o.order] ? " checked" : ""}></label>`).join("")}
       ${days}
       ${inUse}
+      ${pin() ? `<button class="linkrow" data-act="pms"><span>${S.pmsList && !S.pmsOff ? "PMs signed in (" + S.pmsList.length + ")" : "PMs signed in"}</span>${IC.arrow}</button>` : ""}
     </div>
     ${bar}`;
 }
@@ -1274,6 +1386,7 @@ function render() {
   if (NEEDS_MODEL[S.screen] && !S.model && !(S.screen === "links" && S.deal && !S.crew)) S.screen = S.order && S.loading ? "loading" : "pick";
   if (S.screen === "links" && S.crew) S.screen = "order";
   if (S.screen === "shows" && (S.crew || S.mineNone)) S.screen = "pick";       // p3.7: a crew link never; an older worker never
+  if ((S.screen === "signout" && !pmOnly()) || (S.screen === "pms" && !pin())) S.screen = "pick";       // p3.8
   document.title = S.screen === "shows" ? "My shows · Pull Status" : "Pull Status";
   setScreen(S.screen);
   wRefresh(); awaySync();
@@ -1283,7 +1396,7 @@ function render() {
   const back = () => { if (typed) { const n = $("ordInput"); if (n && !n.value) n.value = typed; } focusBack(keep); };
   paintSide();
   if (S.screen === "order" && $("list") && $("q")) { paintOrder(); back(); return; }     // keep the search box (and the keyboard) where it is
-  const fn = { gate: renderGate, ended: renderEnded, pick: sideOn ? renderPickMain : renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks, watch: renderWatch, shows: renderShows }[S.screen];
+  const fn = { gate: renderGate, ended: renderEnded, pick: sideOn ? renderPickMain : renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks, watch: renderWatch, shows: renderShows, signout: renderSignout, pms: renderPms }[S.screen];
   const moved = drawn !== "" && drawn !== S.screen;          // p2.9: a different screen from the one before
   app().innerHTML = fn ? fn() : "";
   drawn = S.screen;
@@ -1425,7 +1538,7 @@ function watchScan(order, M, data) {
 // Waiting items are read again every 2 minutes at most, 3 orders a tick, only while the page is on screen.
 let wBusy = false;
 async function watchTick() {
-  if (S.crew || wBusy || document.hidden || navigator.onLine === false || !pin()) return;
+  if (S.crew || wBusy || document.hidden || navigator.onLine === false || !isPm()) return;
   const now = Date.now(), w = watchGet();
   const due = [...new Set(w.items.filter(x => x.state === "waiting" && now - (x.readAt || 0) >= WATCH_EVERY).map(x => x.order))].slice(0, 3);
   if (!due.length) return;
@@ -1620,6 +1733,14 @@ document.addEventListener("click", e => {
   if (!el || el.disabled) return;                             // a waiting button ("Checking…", "Making…") does nothing however the click arrives
   const act = el.dataset.act;
   if (act === "pin") tryPin();
+  else if (act === "signin") trySignIn();
+  else if (act === "gatepin") { S.gateMode = "pin"; S.gateMsg = ""; render(); focusOn("#pinInput"); }
+  else if (act === "gaterw") { S.gateMode = "rw"; S.gateMsg = ""; render(); focusOn("#rwUser"); }
+  else if (act === "signoutask") { S.forgetAsk = false; S.outMsg = ""; go("signout"); }
+  else if (act === "signout") doSignOut(false);
+  else if (act === "forget") { if (!S.forgetAsk) { S.forgetAsk = true; render(); } else doSignOut(true); }
+  else if (act === "pms") { S.pmOffAsk = 0; S.pmsMsg = ""; go("pms"); loadPms(); }
+  else if (act === "pmoff") pmOff(Number(el.dataset.n), el.dataset.user || "");
   else if (act === "open") openOrder(($("ordInput") || {}).value);
   else if (act === "recent") { S.sendAsk = false; openOrder(el.dataset.order); }
   else if (act === "picktap") togglePick(el.dataset.order);
@@ -1710,6 +1831,8 @@ document.addEventListener("keydown", e => {
   }
   if (e.key !== "Enter") return;
   if (e.target.id === "pinInput") tryPin();
+  else if (e.target.id === "rwUser") focusOn("#rwPass");
+  else if (e.target.id === "rwPass") trySignIn();
   else if (e.target.id === "ordInput") openOrder(e.target.value);
   else if (e.target.id === "q") e.target.blur();
 });
@@ -1751,16 +1874,16 @@ async function boot() {
   const c = ((params && params.get("c")) || "").trim().toUpperCase(), fromUrl = (params && params.get("order")) || "";
   if (CODE_RE.test(c)) {
     S.crew = c;
-    if (!pin()) store.setRaw("pull_crew", c);                 // on the PM's own device a crew link is only a preview: it is not kept
+    if (!isPm()) store.setRaw("pull_crew", c);                // on a PM's own device a crew link is only a preview: it is not kept
     try { history.replaceState(history.state, "", location.pathname + (ORDER_RE.test(fromUrl) ? "?order=" + fromUrl : "")); } catch (e) {}
-  } else S.crew = pin() ? "" : (CODE_RE.test(store.raw("pull_crew")) ? store.raw("pull_crew") : "");
+  } else S.crew = isPm() ? "" : (CODE_RE.test(store.raw("pull_crew")) ? store.raw("pull_crew") : "");
   S.deal = store.get("pull_deal", null); if (!S.deal || !Array.isArray(S.deal.orders)) S.deal = null;
   { const k0 = S.deal && dealsAll().find(x => x.d.order === S.deal.order); S.dealAt = k0 ? k0.at : 0; }
   const kw = store.get("pull_wh", null); S.wh = kw && kw.w && Date.now() - kw.at < 12 * 3600000 ? String(kw.w) : "";     // the warehouse filter lasts a working day
   const ks = store.get("pull_set", null); S.set = ks && Array.isArray(ks.orders) ? ks.orders.filter(o => ORDER_RE.test(o)) : [];
   if (S.crew) {
     S.deal = null; S.view = "sheet";                          // crew start on the pull sheet: every line, in order
-    try { S.crewInfo = await getJson("/rw/crew/me"); if (!pin()) store.set("pull_crew_info", { code: S.crew, info: S.crewInfo }); }
+    try { S.crewInfo = await getJson("/rw/crew/me"); if (!isPm()) store.set("pull_crew_info", { code: S.crew, info: S.crewInfo }); }
     catch (e) {
       if (e.auth) { authFail(); render(); return; }
       // No signal (or the worker is down): carry on with what this link was last known to cover, from the copy on this phone.
@@ -1774,7 +1897,11 @@ async function boot() {
     if (order) openOrder(order); else { S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {} render(); if (mine[0]) loadDeal(mine[0]); }
     return;
   }
-  if (!pin()) { S.screen = "gate"; render(); return; }
+  if (!isPm()) {
+    S.screen = "gate";
+    try { const m = sessionStorage.getItem("pull_gate_msg"); if (m) { S.gateMsg = m; sessionStorage.removeItem("pull_gate_msg"); } } catch (e) {}
+    render(); return;
+  }
   if (ORDER_RE.test(fromUrl)) { openOrder(fromUrl); return; }                 // an address that names an order opens it (reload, a saved link)
   // p2.6: everything else opens on Orders. /pull?show=N is the dashboard's link for one show (N is any order on it);
   // a bare /pull is the show last looked at. The saved list shows at once and is read again straight away.
@@ -1800,7 +1927,7 @@ setInterval(beat, TICK_MS);
 document.addEventListener("visibilitychange", beat);
 if (WIDE.addEventListener) WIDE.addEventListener("change", () => { if (S.screen !== "boot") render(); });     // crossing 960 px: the list moves into or out of its pane
 boot();
-setTimeout(() => { if (!S.crew && pin()) { moment(); watchTick(); } }, 1200);     // p3.5: an item that landed while the page was closed, or one due a read (p3.6: with no tap yet, it waits behind the bar)
+setTimeout(() => { if (!S.crew && isPm()) { moment(); watchTick(); } }, 1200);     // p3.5: an item that landed while the page was closed, or one due a read (p3.6: with no tap yet, it waits behind the bar)
 // Offline copy: the same script the dashboard and Show Hours use. It keeps this page's shell on the phone so it opens with no signal;
 // the page then shows its last saved read. It never keeps or serves RentalWorks data.
 if ("serviceWorker" in navigator && location.origin === WORKER) {

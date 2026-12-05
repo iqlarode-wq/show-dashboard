@@ -17,6 +17,12 @@
 // r23: GET /rw/mine (PIN only): "My shows". The RentalWorks sign-in token names its user (claim usersid); orders carry ProjectManagerId.
 //      One read of orderstatus/validateorder/browse filtered on both, grouped by show (DealId, never sent to the page), listed through
 //      each show's load-out (StrikeDate) day. 5-minute memory; KV copy (DASH_NOTES key rw_mine) for &saved=1. A crew link gets 403.
+// r24: PM sign-in (off until the secret RW_VAULT_KEY is set). POST /rw/signin { user, password } signs in to RentalWorks once; the
+//      password is then dropped. The token RentalWorks returns is kept sealed (AES-GCM) in KV rw_pms under the user id it names, and
+//      the PM's device gets a session (Authorization: Bearer pm_…, never in the address). With it: /rw/status, /rw/deal, /rw/mine,
+//      /rw/crew read RentalWorks as that PM, with their own memories, KV copies (rw_shows:<id>, rw_mine:<id>) and crew links.
+//      RentalWorks refusing the token ends that sign-in (401 relogin); the worker never signs in as a PM by itself.
+//      /rw/me, /rw/signout (?forget=1 deletes everything of theirs). PIN only: GET /rw/pms, POST /rw/pms?revoke=<n>.
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -322,7 +328,18 @@ function rwWho(token) {
 }
 
 // One authenticated read. A refused token is dropped and the call is tried once more with a fresh sign-in.
+// r24: in a PM's scope (env.rwPm) the call uses that PM's kept token. A refusal ends their sign-in: there is no password to sign in again with.
 async function rwApi(env, path, body) {
+  if (env.rwPm) {
+    const r = await rwFetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Bearer ' + env.rwPm.token, 'X-Requested-With': 'XMLHttpRequest' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (r.status === 401 || r.status === 403) { await rwPmEnded(env, env.rwPm.id); throw rwRelogin(); }
+    if (!r.ok) throw rwFail('RentalWorks answered HTTP ' + r.status + '.', 502);
+    try { return await r.json(); } catch (e) { throw rwFail('RentalWorks sent something unreadable.', 502); }
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = (rwToken && Date.now() - rwToken.at < RW_TOKEN_TTL_MS) ? rwToken.value : await rwLogin(env);
     const r = await rwFetch(path, {
@@ -439,11 +456,12 @@ async function rwOrderStatus(env, orderNo) {
 }
 
 // One order, reusing the last answer for 45 s.
+const rwKey = (env, k) => env.rwScope ? env.rwScope + '|' + k : k;      // r24: a PM's answers never meet the PIN's or another PM's
 async function rwStatusCached(env, order, fresh) {
-  const saved = rwAnswers.get(order);
+  const saved = rwAnswers.get(rwKey(env, order));
   if (saved && !fresh && Date.now() - saved.at < RW_CACHE_MS) return Object.assign({}, saved.body, { cached: true });
   const body = await rwOrderStatus(env, order);
-  rwAnswers.set(order, { at: Date.now(), body });
+  rwAnswers.set(rwKey(env, order), { at: Date.now(), body });
   while (rwAnswers.size > 20) rwAnswers.delete(rwAnswers.keys().next().value);
   return body;
 }
@@ -463,8 +481,9 @@ const rwDeals = new Map();                // order number → { at, body }
 // convenience copy, so the cost is one slow open; nothing else reads it.
 const RW_SHOWS_KEY = 'rw_shows', RW_SHOWS_MAX = 40, RW_SHOWS_MS = 14 * 24 * 3600 * 1000, RW_SHOWS_REWRITE_MS = 15 * 60 * 1000;
 const RW_DEALID_RE = /^[A-Za-z0-9]{4,24}$/;
+const rwShowsKey = env => env.rwScope ? RW_SHOWS_KEY + ':' + env.rwScope : RW_SHOWS_KEY;     // r24
 async function rwShowsLoad(env) {
-  let j = null; try { j = JSON.parse((await env.DASH_NOTES.get(RW_SHOWS_KEY)) || '{}'); } catch (e) { j = null; }
+  let j = null; try { j = JSON.parse((await env.DASH_NOTES.get(rwShowsKey(env))) || '{}'); } catch (e) { j = null; }
   if (!j || typeof j.shows !== 'object' || !j.shows || Array.isArray(j.shows)) j = { shows: {} };
   const now = Date.now();
   for (const k of Object.keys(j.shows)) { const s = j.shows[k]; if (!RW_DEALID_RE.test(k) || !s || !s.body || !Array.isArray(s.body.orders) || !(now - s.at < RW_SHOWS_MS)) delete j.shows[k]; }
@@ -481,10 +500,10 @@ async function rwShowsSave(env, dealId, body) {
   if (was && now - was.at < RW_SHOWS_REWRITE_MS && was.body.deal === body.deal && JSON.stringify(was.body.orders) === JSON.stringify(body.orders)) return;
   j.shows[dealId] = { at: now, body: { ok: true, deal: body.deal, orders: body.orders } };
   for (const k of Object.keys(j.shows).sort((x, y) => j.shows[y].at - j.shows[x].at).slice(RW_SHOWS_MAX)) delete j.shows[k];
-  await env.DASH_NOTES.put(RW_SHOWS_KEY, JSON.stringify(j));
+  await env.DASH_NOTES.put(rwShowsKey(env), JSON.stringify(j));
 }
 async function rwDealOrders(env, orderNo, wantSaved) {
-  const saved = rwDeals.get(orderNo);
+  const saved = rwDeals.get(rwKey(env, orderNo));
   if (saved && Date.now() - saved.at < RW_DEAL_MS) return saved.body;
   let known = null;                                           // r22: what KV holds for this order's show, if anything
   if (env.DASH_NOTES) { try { known = rwShowOf(await rwShowsLoad(env), orderNo); } catch (e) { known = null; } }
@@ -515,8 +534,8 @@ async function rwDealOrders(env, orderNo, wantSaved) {
   orders.sort((a, b) => Number(b.order) - Number(a.order));
   const body = { ok: true, order: orderNo, deal, orders };
   const at = Date.now();
-  for (const o of orders) rwDeals.set(o.order, { at, body: Object.assign({}, body, { order: o.order }) });      // r22: any order on the show finds the same answer for 5 minutes
-  rwDeals.set(orderNo, { at, body });
+  for (const o of orders) rwDeals.set(rwKey(env, o.order), { at, body: Object.assign({}, body, { order: o.order }) });      // r22: any order on the show finds the same answer for 5 minutes
+  rwDeals.set(rwKey(env, orderNo), { at, body });
   while (rwDeals.size > 300) rwDeals.delete(rwDeals.keys().next().value);
   if (env.DASH_NOTES && RW_DEALID_RE.test(dealId)) { try { await rwShowsSave(env, dealId, body); } catch (e) {} }     // never fails the request
   return body;
@@ -535,8 +554,8 @@ function rwDay(v) {                                           // RentalWorks dat
 // Iq, 2026-12-04: a show "should leave on load out date". Listed through its load-out day; with no load-out date, while its gear is due back.
 const rwMineKeep = (strike, stop, today) => strike ? strike >= today : (!stop || stop >= today);
 async function rwMineLive(env) {
-  if (!(rwToken && Date.now() - rwToken.at < RW_TOKEN_TTL_MS)) await rwLogin(env);
-  const uid = rwToken && rwToken.usersid;
+  if (!env.rwPm && !(rwToken && Date.now() - rwToken.at < RW_TOKEN_TTL_MS)) await rwLogin(env);
+  const uid = env.rwPm ? env.rwPm.id : (rwToken && rwToken.usersid);         // r24: a PM's id is the one their own token named at sign-in
   if (!uid) throw rwFail('RentalWorks did not say who is signed in.', 502);
   const now = Date.now(), today = rwCentral(now), yday = rwCentral(now - 86400000);
   const d = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
@@ -569,8 +588,9 @@ async function rwMineLive(env) {
   return body;
 }
 async function rwMine(env, scope, wantSaved) {
+  const kvKey = scope === 'pin' ? RW_MINE_KEY : RW_MINE_KEY + ':' + scope;     // r24: one KV key per PM
   let kept = {};
-  if (env.DASH_NOTES) { try { kept = JSON.parse((await env.DASH_NOTES.get(RW_MINE_KEY)) || '{}') || {}; } catch (e) { kept = {}; } }
+  if (env.DASH_NOTES) { try { kept = JSON.parse((await env.DASH_NOTES.get(kvKey)) || '{}') || {}; } catch (e) { kept = {}; } }
   const mine = kept[scope];
   if (wantSaved) return mine && mine.body ? Object.assign({}, mine.body, { saved: new Date(mine.at).toISOString() }) : null;
   const mem = rwMineMem.get(scope);
@@ -580,7 +600,7 @@ async function rwMine(env, scope, wantSaved) {
   if (env.DASH_NOTES) {
     const changed = !mine || JSON.stringify(mine.body && mine.body.shows) !== JSON.stringify(body.shows) || !!(mine.body && mine.body.more) !== !!body.more;
     if (changed || Date.now() - (mine.at || 0) > RW_MINE_REWRITE_MS) {
-      try { kept[scope] = { at: Date.now(), body }; await env.DASH_NOTES.put(RW_MINE_KEY, JSON.stringify(kept)); } catch (e) {}      // never fails the request
+      try { kept[scope] = { at: Date.now(), body }; await env.DASH_NOTES.put(kvKey, JSON.stringify(kept)); } catch (e) {}      // never fails the request
     }
   }
   return body;
@@ -597,7 +617,7 @@ async function handleRwStatus(request, url, env, cors) {
     if (!env.DASH_PIN) return json({ ok: false, error: 'This route needs the dashboard PIN to be set on the worker.' }, 503);
     if (url.pathname === '/rw/mine') {                        // r23
       const saved = url.searchParams.get('saved') === '1';
-      const body = await rwMine(env, 'pin', saved);
+      const body = await rwMine(env, env.rwScope || 'pin', saved);
       return body ? json(body) : json({ ok: false, none: true, error: 'No saved list yet.' }, 404);
     }
     const order = rwOrderParam(url);
@@ -605,7 +625,7 @@ async function handleRwStatus(request, url, env, cors) {
     if (url.pathname === '/rw/deal') return json(await rwDealOrders(env, order, url.searchParams.get('saved') === '1'));
     return json(await rwStatusCached(env, order, url.searchParams.get('fresh') === '1'));
   } catch (e) {
-    return json({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, (e && e.rwStatus) || 500);
+    return json(Object.assign({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, e && e.relogin ? { relogin: true } : {}), (e && e.rwStatus) || 500);
   }
 }
 
@@ -626,7 +646,10 @@ function rwNewCode() {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';       // 32 symbols, no I, O, 0 or 1
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), x => abc[x % 32]).join('');
 }
-const rwCrewList = j => Object.entries(j.codes).map(([code, c]) => ({ code, label: c.label || '', orders: c.orders, created: new Date(c.created || 0).toISOString(), expires: new Date(c.exp).toISOString() })).sort((a, b) => b.created.localeCompare(a.created));
+// r24: a link made by a signed-in PM carries owner: <their id>; a link made with the PIN has none. Each sees and switches off only their own.
+const rwCrewOwner = env => env.rwScope || '';
+const rwCrewMine = (env, c) => (c.owner || '') === rwCrewOwner(env);
+const rwCrewList = (j, env) => Object.entries(j.codes).filter(([, c]) => !env || rwCrewMine(env, c)).map(([code, c]) => ({ code, label: c.label || '', orders: c.orders, created: new Date(c.created || 0).toISOString(), expires: new Date(c.exp).toISOString() })).sort((a, b) => b.created.localeCompare(a.created));
 
 // PIN side: GET lists the links; POST { orders:[...], label, days } makes one; POST ?revoke=<code> switches one off.
 async function handleRwCrewAdmin(request, url, env, cors) {
@@ -634,14 +657,16 @@ async function handleRwCrewAdmin(request, url, env, cors) {
   try {
     if (!env.DASH_PIN) return json({ ok: false, error: 'This route needs the dashboard PIN to be set on the worker.' }, 503);
     const j = await rwCrewLoad(env);
-    if (request.method === 'GET') return json({ ok: true, codes: rwCrewList(j) });
+    if (request.method === 'GET') return json({ ok: true, codes: rwCrewList(j, env) });
     if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405);
     const revoke = (url.searchParams.get('revoke') || '').trim().toUpperCase();
     if (revoke) {
       if (!RW_CODE_RE.test(revoke)) return json({ ok: false, error: 'That is not a crew code.' }, 400);
-      delete j.codes[revoke];
-      await env.DASH_NOTES.put(RW_CREW_KEY, JSON.stringify(j));
-      return json({ ok: true, codes: rwCrewList(j) });
+      if (j.codes[revoke] && rwCrewMine(env, j.codes[revoke])) {           // r24: someone else's code is left alone, and nothing says it exists
+        delete j.codes[revoke];
+        await env.DASH_NOTES.put(RW_CREW_KEY, JSON.stringify(j));
+      }
+      return json({ ok: true, codes: rwCrewList(j, env) });
     }
     let body = null; try { body = JSON.parse(await request.text()); } catch (e) { body = null; }
     const orders = body && Array.isArray(body.orders) ? [...new Set(body.orders.map(o => String(o).trim()))] : [];
@@ -649,11 +674,11 @@ async function handleRwCrewAdmin(request, url, env, cors) {
     if (Object.keys(j.codes).length >= 40) return json({ ok: false, error: 'There are 40 crew links already. Switch some off first.' }, 409);
     const days = Math.max(1, Math.min(60, Math.round(Number(body.days) || 14)));
     const code = rwNewCode();
-    j.codes[code] = { orders, label: String(body.label || '').slice(0, 80), created: Date.now(), exp: Date.now() + days * 86400000 };
+    j.codes[code] = Object.assign({ orders, label: String(body.label || '').slice(0, 80), created: Date.now(), exp: Date.now() + days * 86400000 }, rwCrewOwner(env) ? { owner: rwCrewOwner(env) } : {});
     await env.DASH_NOTES.put(RW_CREW_KEY, JSON.stringify(j));
-    return json({ ok: true, code, link: url.origin + '/pull?c=' + code, codes: rwCrewList(j) });
+    return json({ ok: true, code, link: url.origin + '/pull?c=' + code, codes: rwCrewList(j, env) });
   } catch (e) {
-    return json({ ok: false, error: (e && e.message) || 'Could not update the crew links.' }, (e && e.rwStatus) || 500);
+    return json(Object.assign({ ok: false, error: (e && e.message) || 'Could not update the crew links.' }, e && e.relogin ? { relogin: true } : {}), (e && e.rwStatus) || 500);
   }
 }
 
@@ -671,11 +696,177 @@ async function handleRwCrew(request, url, env, cors) {
     const order = rwOrderParam(url);
     if (!order) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
     if (!entry.orders.includes(order)) return json({ ok: false, error: 'This crew link does not cover order ' + order + '.' }, 403);
+    if (entry.owner) {                                        // r24: made by a signed-in PM: read RentalWorks as them
+      const p = env.RW_VAULT_KEY ? (await rwPmsLoad(env)).pms[entry.owner] : null;
+      if (!p) return json({ ok: false, crew: true, error: 'This crew link is not valid any more. Ask for a new one.' }, 401);
+      env = await rwPmEnv(env, entry.owner, p);
+    }
     if (url.pathname === '/rw/status') return json(await rwStatusCached(env, order, false));
     const d = await rwDealOrders(env, order, url.searchParams.get('saved') === '1');
     return json(Object.assign({}, d, { orders: d.orders.filter(o => entry.orders.includes(o.order)) }));
   } catch (e) {
+    // r24: the crew's page must not be sent to a sign-in screen; it is the PM who made the link who has to sign in again
+    if (e && e.relogin) return json({ ok: false, error: 'This link is paused: the project manager who made it needs to sign in to Pull Status again.' }, 503);
     return json({ ok: false, error: (e && e.message) || 'RentalWorks lookup failed.' }, (e && e.rwStatus) || 500);
+  }
+}
+
+// ════════ r24: PM sign-in ════════
+// Nothing here runs until the secret RW_VAULT_KEY (32 random bytes, base64) is set; without it /rw/signin answers 503 and a session
+// header gets 401. KV DASH_NOTES key rw_pms = { pms: { <usersid>: { user, enc, sessions: [{ h, at, seen }], created, seen, tokAt, ended } } }.
+//  enc: the PM's RentalWorks token sealed with AES-GCM 256 (new 12-byte iv each time, the id as additional data). Never the password.
+//  sessions[].h: SHA-256 of the session the PM's device holds; 30 days from last use, 5 at most per PM.
+//  ended: RentalWorks refused the token. The worker has nothing else to try; the PM signs in again.
+const RW_PMS_KEY = 'rw_pms', RW_ID_RE = /^[A-Za-z0-9]{4,24}$/, RW_SESS_RE = /^Bearer pm_([A-Za-z0-9_-]{43})$/;
+const RW_SESS_MAX = 5, RW_SESS_MS = 30 * 86400000, RW_SEEN_EVERY_MS = 60 * 60 * 1000;
+const RW_RL_KEY = 'rw_signin_rl', RW_RL_MS = 15 * 60 * 1000, RW_RL_USER = 5, RW_RL_IP = 10;
+const rwPmTok = new Map();                                    // id -> { enc, value }: the opened token, this instance only
+const rwB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
+const rwUnB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const rwHash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+function rwRelogin() { const e = rwFail('RentalWorks ended your sign-in. Sign in again.', 401); e.relogin = true; return e; }
+async function rwVaultKey(env) {
+  let raw = null; try { raw = rwUnB64(String(env.RW_VAULT_KEY || '').trim()); } catch (e) { raw = null; }
+  if (!raw || raw.length !== 32) throw rwFail('PM sign-in is not set up right on the worker: RW_VAULT_KEY must be 32 random bytes in base64.', 503);
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+async function rwSeal(env, id, text) {
+  const k = await rwVaultKey(env), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(id) }, k, new TextEncoder().encode(text)));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return rwB64(out);
+}
+async function rwOpen(env, id, enc) {
+  const k = await rwVaultKey(env), all = rwUnB64(enc);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12), additionalData: new TextEncoder().encode(id) }, k, all.slice(12)));
+}
+async function rwPmsLoad(env) {
+  let j; try { j = JSON.parse((await env.DASH_NOTES.get(RW_PMS_KEY)) || '{}'); } catch (e) { j = {}; }
+  if (!j || typeof j.pms !== 'object' || !j.pms || Array.isArray(j.pms)) j = { pms: {} };
+  const now = Date.now();
+  for (const [id, p] of Object.entries(j.pms)) {
+    if (!RW_ID_RE.test(id) || !p || typeof p.enc !== 'string') { delete j.pms[id]; continue; }
+    p.sessions = (Array.isArray(p.sessions) ? p.sessions : []).filter(s => s && /^[0-9a-f]{64}$/.test(s.h) && now - (s.seen || s.at || 0) < RW_SESS_MS);
+  }
+  return j;
+}
+const rwPmsSave = (env, j) => env.DASH_NOTES.put(RW_PMS_KEY, JSON.stringify(j));
+async function rwPmEnded(env, id) {
+  rwPmTok.delete(id);
+  try { const j = await rwPmsLoad(env); if (j.pms[id]) { j.pms[id].ended = true; await rwPmsSave(env, j); } } catch (e) {}
+}
+// The env a PM's request runs with: the same bindings, plus whose token to use and the key every memory and KV copy is filed under.
+async function rwPmEnv(env, id, p) {
+  if (!p || p.ended) throw rwRelogin();
+  let tok = rwPmTok.get(id);
+  if (!tok || tok.enc !== p.enc) {
+    let value = ''; try { value = await rwOpen(env, id, p.enc); } catch (e) { value = ''; }
+    if (!value) throw rwRelogin();                            // tampered or sealed with another key: fail closed
+    tok = { enc: p.enc, value }; rwPmTok.set(id, tok);
+    while (rwPmTok.size > 50) rwPmTok.delete(rwPmTok.keys().next().value);
+  }
+  return Object.assign(Object.create(env), { rwScope: id, rwPm: { id, token: tok.value } });
+}
+async function rwPmFromHeader(request, env) {
+  const m = RW_SESS_RE.exec(request.headers.get('Authorization') || '');
+  if (!m) return null;
+  const h = await rwHash(m[1]), j = await rwPmsLoad(env);
+  for (const [id, p] of Object.entries(j.pms)) {
+    const s = p.sessions.find(x => x.h === h);
+    if (!s) continue;
+    if (Date.now() - (s.seen || 0) > RW_SEEN_EVERY_MS) { s.seen = p.seen = Date.now(); try { await rwPmsSave(env, j); } catch (e) {} }
+    return { id, p, h, j };
+  }
+  return null;
+}
+// Forget one PM: their record, sealed token, sessions, saved lists, memories and crew links.
+async function rwPmForget(env, j, id) {
+  delete j.pms[id]; await rwPmsSave(env, j);
+  rwPmTok.delete(id); rwMineMem.delete(id);
+  for (const m of [rwAnswers, rwDeals]) for (const k of [...m.keys()]) if (k.startsWith(id + '|')) m.delete(k);
+  try { await env.DASH_NOTES.delete(RW_SHOWS_KEY + ':' + id); } catch (e) {}
+  try { await env.DASH_NOTES.delete(RW_MINE_KEY + ':' + id); } catch (e) {}
+  try { const c = await rwCrewLoad(env); let n = 0; for (const [k, v] of Object.entries(c.codes)) if (v.owner === id) { delete c.codes[k]; n++; } if (n) await env.DASH_NOTES.put(RW_CREW_KEY, JSON.stringify(c)); } catch (e) {}
+}
+async function rwSignIn(request, env) {
+  let body = null; try { body = JSON.parse(await request.text()); } catch (e) { body = null; }
+  const user = body && typeof body.user === 'string' ? body.user.trim() : '';
+  const pass = body && typeof body.password === 'string' ? body.password : '';
+  if (!user || user.length > 80 || !pass || pass.length > 200) throw rwFail('Enter your RentalWorks username and password.', 400);
+  // Attempts: at most 5 per username and 10 per network address in 15 minutes, so this page cannot be used to guess RentalWorks passwords.
+  const now = Date.now(), uk = (await rwHash('u:' + user.toLowerCase())).slice(0, 24), ipk = (await rwHash('ip:' + (request.headers.get('CF-Connecting-IP') || '?'))).slice(0, 24);
+  let rl; try { rl = JSON.parse((await env.DASH_NOTES.get(RW_RL_KEY)) || '{}') || {}; } catch (e) { rl = {}; }
+  for (const g of ['u', 'ip']) { rl[g] = rl[g] && typeof rl[g] === 'object' ? rl[g] : {}; for (const k of Object.keys(rl[g])) { rl[g][k] = (Array.isArray(rl[g][k]) ? rl[g][k] : []).filter(t => now - t < RW_RL_MS); if (!rl[g][k].length) delete rl[g][k]; } }
+  if ((rl.u[uk] || []).length >= RW_RL_USER || (rl.ip[ipk] || []).length >= RW_RL_IP) throw rwFail('Too many sign-in attempts. Try again in a few minutes.', 429);
+  (rl.u[uk] = rl.u[uk] || []).push(now); (rl.ip[ipk] = rl.ip[ipk] || []).push(now);
+  try { await env.DASH_NOTES.put(RW_RL_KEY, JSON.stringify(rl)); } catch (e) {}
+  const r = await rwFetch('/api/v1/jwt', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ UserName: user, Password: pass }) });
+  let a = null; try { a = await r.json(); } catch (e) { a = null; }
+  if (!r.ok || !a || !a.access_token) {
+    if (a && a.resetpassword) throw rwFail('RentalWorks wants this password reset: do that in RentalWorks, then sign in here.', 401);
+    if (r.status >= 500) throw rwFail('RentalWorks did not answer. Try again in a minute.', 502);
+    throw rwFail('RentalWorks did not accept that sign-in.', 401);
+  }
+  const token = String(a.access_token), id = rwWho(token);
+  if (!id) throw rwFail('RentalWorks did not say who is signed in.', 502);
+  delete rl.u[uk]; try { await env.DASH_NOTES.put(RW_RL_KEY, JSON.stringify(rl)); } catch (e) {}
+  const j = await rwPmsLoad(env), p = j.pms[id] || { created: now, sessions: [] };
+  p.user = user.slice(0, 80); p.enc = await rwSeal(env, id, token); p.tokAt = now; p.seen = now; p.ended = false;
+  const session = rwB64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  p.sessions = p.sessions.concat({ h: await rwHash(session), at: now, seen: now }).sort((x, y) => y.seen - x.seen).slice(0, RW_SESS_MAX);
+  j.pms[id] = p; await rwPmsSave(env, j);
+  rwPmTok.delete(id); rwMineMem.delete(id);
+  return { ok: true, session: 'pm_' + session, user: p.user };
+}
+// A PM's requests: /rw/signin (no session yet), /rw/me, /rw/signout, and the read routes in their own scope.
+async function handleRwPm(request, url, env, cors) {
+  const json = rwJson(cors);
+  try {
+    if (!env.RW_VAULT_KEY || !env.DASH_NOTES) {
+      if (url.pathname === '/rw/signin') return json({ ok: false, off: true, error: 'PM sign-in is not switched on yet.' }, 503);
+      return json({ ok: false, relogin: true, error: 'PM sign-in is not switched on.' }, 401);
+    }
+    if (url.pathname === '/rw/signin') {
+      if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405);
+      await rwVaultKey(env);                                  // a malformed secret says so before anyone's password is sent anywhere
+      return json(await rwSignIn(request, env));
+    }
+    const who = await rwPmFromHeader(request, env);
+    if (!who) return json({ ok: false, relogin: true, error: 'Sign in again.' }, 401);
+    if (url.pathname === '/rw/me') return json({ ok: true, user: who.p.user, since: new Date(who.p.created || 0).toISOString(), ended: !!who.p.ended });
+    if (url.pathname === '/rw/signout') {
+      if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405);
+      if (url.searchParams.get('forget') === '1') { await rwPmForget(env, who.j, who.id); return json({ ok: true, forgot: true }); }
+      who.p.sessions = who.p.sessions.filter(s => s.h !== who.h); await rwPmsSave(env, who.j);
+      return json({ ok: true });
+    }
+    if (who.p.ended) return json({ ok: false, relogin: true, error: 'RentalWorks ended your sign-in. Sign in again.' }, 401);
+    const penv = await rwPmEnv(env, who.id, who.p);
+    if (url.pathname === '/rw/status' || url.pathname === '/rw/deal' || url.pathname === '/rw/mine') return await handleRwStatus(request, url, penv, cors);
+    if (url.pathname === '/rw/crew') return await handleRwCrewAdmin(request, url, penv, cors);
+    return json({ ok: false, error: 'Not found' }, 404);
+  } catch (e) {
+    return json(Object.assign({ ok: false, error: (e && e.message) || 'Sign-in failed.' }, e && e.relogin ? { relogin: true } : {}), (e && e.rwStatus) || 500);
+  }
+}
+// PIN only: who has signed in, and switching one off. Rows are numbered for this answer; no id, session or token leaves the worker.
+async function handleRwPms(request, url, env, cors) {
+  const json = rwJson(cors);
+  try {
+    if (!env.RW_VAULT_KEY) return json({ ok: false, off: true, error: 'PM sign-in is not switched on. Set the RW_VAULT_KEY secret on the worker to switch it on.' }, 503);
+    const j = await rwPmsLoad(env);
+    const ids = Object.keys(j.pms).sort((a, b) => (j.pms[a].created || 0) - (j.pms[b].created || 0) || a.localeCompare(b));
+    const list = () => ids.filter(id => j.pms[id]).map((id, i) => { const p = j.pms[id]; return { n: i + 1, user: p.user || '', since: new Date(p.created || 0).toISOString(), seen: new Date(p.seen || p.created || 0).toISOString(), devices: p.sessions.length, ended: !!p.ended }; });
+    if (request.method === 'GET') return json({ ok: true, pms: list() });
+    if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405);
+    const n = Number(url.searchParams.get('revoke'));
+    const id = Number.isInteger(n) && n >= 1 ? ids[n - 1] : '';
+    const user = (url.searchParams.get('user') || '').trim();
+    if (!id || (user && j.pms[id].user !== user)) return json({ ok: false, error: 'That list has changed. Look again.' }, 409);
+    await rwPmForget(env, j, id);
+    ids.splice(n - 1, 1);
+    return json({ ok: true, pms: list() });
+  } catch (e) {
+    return json({ ok: false, error: (e && e.message) || 'Could not read who is signed in.' }, (e && e.rwStatus) || 500);
   }
 }
 
@@ -702,6 +893,11 @@ export default {
         return await handleRwCrew(request, url, env, cors);
       }
 
+      // ═══ r24: PM sign-in, and a signed-in PM's own RentalWorks routes (a session header, never the PIN) ═══
+      if (url.pathname.startsWith('/rw/') && (url.pathname === '/rw/signin' || /^Bearer pm_/.test(request.headers.get('Authorization') || ''))) {
+        return await handleRwPm(request, url, env, cors);
+      }
+
       // ═══ Everything else requires the PIN ═══
       if (!pinOk(url, env)) {
         return unauthorized(cors);
@@ -713,6 +909,9 @@ export default {
       }
       if (url.pathname === '/rw/crew') {
         return await handleRwCrewAdmin(request, url, env, cors);
+      }
+      if (url.pathname === '/rw/pms') {                       // r24, PIN only
+        return await handleRwPms(request, url, env, cors);
       }
 
       // ═══ Upload route ═══
