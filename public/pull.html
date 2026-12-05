@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-04 p3.8 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
+<!-- build: 2026-12-05 p3.9 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -41,6 +41,11 @@
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 20px 0 12px; }
   .back { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0 8px; font-size: 14px; font-weight: 500; text-decoration: none; }
   .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* p3.9: the way back and the way home sit together, top left, on every screen below Orders. Home is My shows. */
+  .navl { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .home { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 22px; }
+  .home:active { background: rgba(255,255,255,.14); }
+  div.row.off .nm { color: var(--sub); }                                   /* p3.9: a show with nothing to open yet. Not a button; its second line says why */
   .stat { font-size: 12px; font-weight: 500; white-space: nowrap; }
   .head { padding: 6px 20px 14px 20px; }
   .head h1 { font-size: 60px; font-weight: 400; line-height: 1.05; letter-spacing: -1.5px; color: var(--disp); overflow-wrap: anywhere; }
@@ -242,7 +247,8 @@
     body.panes #side .pill.k { border: none; }
     body.panes #side .bar { border-top: none; }
     body.panes #app { margin: 0 0 0 380px; }
-    body.panes #app .top .back[data-act="orders"] { visibility: hidden; }      /* the list it goes back to is already on the left */
+    body.panes #app .top .back[data-act="orders"] { visibility: hidden; width: 0; padding: 0; overflow: hidden; }
+    body.panes #app .top .navl { gap: 0; margin-left: 8px; }      /* the list it goes back to is already on the left */
     /* The gear list as a table: item, I-code, lines, staged of ordered, in house, status. One line per row. */
     .colh { display: grid; position: sticky; top: 52px; z-index: 1; padding: 9px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; }
     .colh, #list .row:not(.dep) { grid-template-columns: minmax(0, 1fr) 96px 52px 96px 76px 168px; gap: 0 16px; align-items: center; }
@@ -761,6 +767,7 @@ const IC = {
   arrow: '<svg aria-hidden="true" width="26" height="10" viewBox="0 0 26 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h24M21 1l4 4-4 4"/></svg>',
   check: '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.5 2.3 2.3L9.5 3.5"/></svg>',
   down: '<svg aria-hidden="true" width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1.5 5 5 5-5"/></svg>',
+  home: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9 10 2.5 17.5 9M4.5 7.4V17h11V7.4M8.2 17v-5.2h3.6V17"/></svg>',      // p3.9
   refresh: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 9a6.5 6.5 0 1 1-2-4.7M15.5 2.5v3.3h-3.3"/></svg>',
   eye: '<svg aria-hidden="true" class="weye" width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5Z"/><circle cx="8" cy="6" r="2"/></svg>'      // p3.5: a watched item
 };
@@ -818,6 +825,10 @@ function lineRow(x, right, indent, toks) {
 const lineRight = x => `${x.hdr || x.cat === "closed" ? "" : `<span class="v">${x.done}/${x.o}</span>`}${linePill(x)}`;
 const needs = c => c === "short" || c === "vendor" || c === "misc";
 
+// p3.9: home is My shows. Whoever has it (Iq with the PIN, a signed-in PM; never a crew link, never an older worker) gets it
+// one tap away from every screen: Orders says "My shows" top left, and each screen below carries the house beside its back button.
+const canHome = () => !S.crew && isPm() && !S.mineNone;
+const nav = (act, label) => `<span class="navl"><button class="back" data-act="${act}">${IC.back}<span>${esc(label)}</span></button>${canHome() ? `<button class="home" data-act="myshows" aria-label="My shows" title="My shows">${IC.home}</button>` : ""}</span>`;
 function homeLink() {
   return pmOnly() ? `<span class="back"><span>Signed in as ${esc(pmSess().user)}</span></span>` : `<a class="back" href="/">${IC.back}<span>Dashboard</span></a>`;
 }
@@ -866,7 +877,7 @@ async function trySignIn() {
 function renderSignout() {
   const p = pmSess();
   const msg = S.outMsg ? `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(S.outMsg)}</div>` : "";
-  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+  return `<div class="top">${nav("back", "Back")}</div>
     <div class="head"><h1 class="sm">Sign out</h1><div class="sub s">Signed in as ${esc(p ? p.user : "")} on this device.</div></div>${msg}
     <div class="ordf" style="padding-top:16px${msg ? "" : ";border-top:1px solid var(--line)"}">
       <button class="cta wide" data-act="signout"${S.outBusy ? " disabled" : ""}>${S.outBusy === "out" ? "Signing out…" : "Sign out on this device"} ${IC.arrow}</button>
@@ -913,7 +924,7 @@ function renderPms() {
   const rows = S.pmsOff ? `<div class="none">PM sign-in is not switched on yet. Set the secret RW_VAULT_KEY on the worker to switch it on.</div>`
     : !L ? `<div class="none">Loading…</div>` : !L.length ? `<div class="none">Nobody has signed in yet.</div>`
     : L.map(p => `<div class="row q"><span class="who"><span class="nm">${esc(p.user)}</span><span class="mt">${esc(["since " + mdy(p.since), "last used " + ago(p.seen), plural(Number(p.devices) || 0, "device"), p.ended ? "RentalWorks ended this sign-in" : ""].filter(Boolean).join(" \u00B7 "))}</span></span><button class="mini o" data-act="pmoff" data-n="${esc(p.n)}" data-user="${esc(p.user)}" aria-label="${S.pmOffAsk === p.n ? "Tap again to switch off " : "Switch off "}${esc(p.user)}">${S.pmOffAsk === p.n ? "Tap again" : "Switch off"}</button></div>`).join("");
-  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+  return `<div class="top">${nav("back", "Back")}</div>
     <div class="head"><h1 class="sm">PMs signed in</h1><div class="sub s">People using Pull Status with their own RentalWorks login. Switching one off deletes their sign-in, their crew links and their saved lists on the worker.</div></div>
     ${msg}<div class="list"${msg ? "" : ' style="border-top:1px solid var(--line)"'}>${rows}</div>`;
 }
@@ -1008,14 +1019,14 @@ function renderPick() {
   const lists = show || recent.length || tabs || waitRow;
   const entry = `<div class="ordf"${lists ? ' style="padding-top:16px"' : ""}><label class="f">${lists ? "Another order number" : "Order number"}<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
       ${msg("entry")}<button class="${bar ? "mini o wide" : "cta wide"}" data-act="open">Open order ${IC.arrow}</button></div>`;
-  return `<div class="top">${homeLink()}${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
+  return `<div class="top">${canHome() && !sideOn ? `<button class="back" data-act="myshows">${IC.back}<span>My shows</span></button>` : homeLink()}${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
     <div class="head"><h1>Orders</h1><div class="sub">${sub(showName || "Pick a RentalWorks order")}</div></div>
     ${tabs}${msg("top")}${waitInfo}
     ${lists || quiet ? "" : entry}
     <div class="list"${lists && !tabs && !waitInfo ? ' style="border-top:1px solid var(--line)"' : ""}>${show}${waitRow}${recent.length ? `<div class="sec">${show || tabs ? "Other recent orders" : "Recent"}</div>` + recent.map(orow).join("") : ""}
       ${(S.model || S.deal) && !S.showWait ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
       ${!S.crew && !S.showWait ? `<button class="linkrow" data-act="watchlist"${lists || S.model || S.deal ? "" : ' style="border-top:1px solid var(--line)"'}><span>${esc(watchLabel())}</span>${IC.arrow}</button>` : ""}
-      ${!S.crew && !S.showWait && !S.mineNone ? `<button class="linkrow" data-act="myshows"><span>${S.mine && Array.isArray(S.mine.shows) ? "My shows: " + S.mine.shows.length : "My shows"}</span>${IC.arrow}</button>` : ""}
+      ${!S.crew && !S.showWait && !S.mineNone && sideOn ? `<button class="linkrow" data-act="myshows"><span>${S.mine && Array.isArray(S.mine.shows) ? "My shows: " + S.mine.shows.length : "My shows"}</span>${IC.arrow}</button>` : ""}
       ${pmOnly() && !S.showWait ? `<button class="linkrow" data-act="signoutask"><span>Sign out</span>${IC.arrow}</button>` : ""}
       ${lists ? entry : ""}</div>${bar}`;
 }
@@ -1025,9 +1036,9 @@ function renderPick() {
 // opens at once; with nothing on the phone it asks the worker's own saved copy first, then the live read.
 // S.mineNone: the worker is older than r23 (404 that is not "nothing saved"): no row, no screen, Orders as before.
 const MINE_KEEP = 14 * 86400000, MINE_STALE = 5 * 60000;
-const MINE_WORDS = { wait: "Reading your shows from RentalWorks. About 5 seconds.", empty: "No shows on your name in RentalWorks from today on.",
+const MINE_WORDS = { wait: "Reading your shows. About 5 seconds.", empty: "No shows on your name from today on.",
   downSaved: at => `RentalWorks did not answer. This is what was saved at ${at}.`, downNone: "RentalWorks did not answer. Open an order by number instead.",
-  more: "Showing the first 200 orders on your name." };
+  more: "Showing the first 200 orders on your name.", moreShows: "Showing your first 100 shows." };
 function mineKept() { const k = store.get("pull_mine", null); return k && k.body && Array.isArray(k.body.shows) && Date.now() - k.at < MINE_KEEP ? k : null; }
 async function loadMine() {
   if (S.crew || !isPm() || S.mineBusy || S.mineNone) return;
@@ -1062,9 +1073,13 @@ function dayWord(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s), dt = new Date(+m[1], +m[2] - 1, +m[3]);
   return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getDay()] + " " + (+m[2]) + "/" + (+m[3]);
 }
+// p3.9: the list now comes from Airtable (worker r25): no order count, no warehouse. The row says the order number instead, and a
+// show whose number is not an order in RentalWorks yet says exactly that. From RentalWorks (src "rw") the line reads as it did.
 function showMeta(s) {
+  const n = Number(s.orders) || 0;
   return [s.loadIn ? "Load-in " + dayWord(s.loadIn) : "", s.strike ? (s.loadIn ? "load-out " : "Load-out ") + dayWord(s.strike) : "no load-out date",
-    plural(Number(s.orders) || 0, "order") + " on your name", (s.wh || []).join(", ")].filter(Boolean).join(" \u00B7 ");
+    n ? plural(n, "order") + " on your name" : "", (s.wh || []).join(", "),
+    s.noOrder ? (s.order ? "quote " + s.order + ", not an order in RentalWorks yet" : "no quote number yet") : !n && s.order ? "order " + s.order : ""].filter(Boolean).join(" \u00B7 ");
 }
 // The headline is the next call, not the screen's name. Three cases; the screen's spoken name stays "My shows".
 const dealLabel = d => String(d || "").replace(/\s*#\s*$/, "").trim();
@@ -1080,10 +1095,10 @@ function mineHead(shows) {
 function renderShows() {
   const m = S.mine, shows = m && Array.isArray(m.shows) ? m.shows : null;
   const savedAt = S.mineSaved ? clock(S.mineSaved) : "";
-  const stat = S.mineBusy ? (savedAt ? `Saved ${savedAt}. Reading RentalWorks…` : shows ? "Reading RentalWorks…" : "") : m && m.fetchedAt ? ["As of " + clock(m.fetchedAt), ago(m.fetchedAt)].filter(Boolean).join(" \u00B7 ") : "";
+  const stat = S.mineBusy ? (savedAt ? `Saved ${savedAt}. Reading again…` : shows ? "Reading again…" : "") : m && m.fetchedAt ? ["As of " + clock(m.fetchedAt), ago(m.fetchedAt)].filter(Boolean).join(" \u00B7 ") : "";
   // Laptop: the Orders pane on the left already has the Dashboard link, the order box and the Watch list; the main pane does not repeat them.
   const top = `<div class="top">${sideOn ? "<span></span>" : `${homeLink()}`}
-      <button class="statbtn${S.mineBusy ? " spin" : ""}" data-act="minerefresh" aria-label="Read my shows again from RentalWorks"><span class="stat">${esc(stat)}</span>${IC.refresh}</button></div>`;
+      <button class="statbtn${S.mineBusy ? " spin" : ""}" data-act="minerefresh" aria-label="Read my shows again"><span class="stat">${esc(stat)}</span>${IC.refresh}</button></div>`;
   const tail = sideOn ? "" : `<button class="linkrow" data-act="showsorders"><span>Open an order by number</span>${IC.arrow}</button>
       <button class="linkrow" data-act="watchlist"><span>${esc(watchLabel())}</span>${IC.arrow}</button>
       ${pmOnly() ? `<button class="linkrow" data-act="signoutask"><span>Sign out</span>${IC.arrow}</button>` : ""}`;
@@ -1095,9 +1110,11 @@ function renderShows() {
     return top + head("My shows", "") + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${tail}</div>`;
   }
   const hd = mineHead(shows);
-  const msgs = [S.mineErr && savedAt ? MINE_WORDS.downSaved(savedAt) : S.mineErr && m.fetchedAt ? MINE_WORDS.downSaved(clock(m.fetchedAt)) : "", m.more ? MINE_WORDS.more : ""].filter(Boolean);
+  const msgs = [S.mineErr && savedAt ? MINE_WORDS.downSaved(savedAt) : S.mineErr && m.fetchedAt ? MINE_WORDS.downSaved(clock(m.fetchedAt)) : "", m.more ? (m.src === "airtable" ? MINE_WORDS.moreShows : MINE_WORDS.more) : ""].filter(Boolean);
   const info = msgs.map((t, i) => `<div class="info"${i === 0 ? ' style="border-top:1px solid var(--line)"' : ""}>${esc(t)}</div>`).join("");
-  const rows = shows.length ? shows.map(s => `<button class="row" data-act="showopen" data-order="${esc(s.order)}"><span class="who"><span class="nm">${esc(dealLabel(s.deal) || "Order " + s.order)}</span><span class="mt">${esc(showMeta(s))}</span></span>${IC.arrow}</button>`).join("")
+  const rowIn = s => `<span class="who"><span class="nm">${esc(dealLabel(s.deal) || "Order " + s.order)}</span><span class="mt">${esc(showMeta(s))}</span></span>`;
+  const rows = shows.length ? shows.map(s => s.noOrder || !ORDER_RE.test(s.order || "") ? `<div class="row off">${rowIn(s)}</div>`
+    : `<button class="row" data-act="showopen" data-order="${esc(s.order)}">${rowIn(s)}${IC.arrow}</button>`).join("")
     : `<div class="none">${esc(MINE_WORDS.empty)}</div>`;
   return top + head(hd.h, esc(hd.sub)) + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${rows}${tail}</div>`;
 }
@@ -1113,7 +1130,7 @@ function openShow(order) {
   loadDeal(order, true); if (S.deal) checkAll();
 }
 function renderLoading() {
-  return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button></div>
+  return `<div class="top">${nav("orders", "Orders")}</div>
     <div class="setrow" role="group" aria-label="Picked orders">${setRowHtml()}</div>
     <div class="head"><h1>${esc(S.order)}</h1><div class="sub">Reading from RentalWorks…</div></div>`;
 }
@@ -1165,7 +1182,7 @@ function renderOrder() {
   // p2.5, after watching it on Iq's phone: nine rows stood between the verdict and the first line of gear. Now the verdict itself
   // opens "not staged" (its second line says how much and whether the warehouse has it), refresh sits with the time it refreshes,
   // "short only" sits beside the search it narrows, and the PM's ship-date reminder sits beside the ship date in the bottom bar.
-  return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button>
+  return `<div class="top">${nav("orders", "Orders")}
       <button class="statbtn" id="refBtn" data-act="refresh" aria-label="Read again from RentalWorks"><span class="stat" id="stat"></span>${IC.refresh}</button></div>
     <div class="setrow" id="setrow" role="group" aria-label="Picked orders"></div>
     <div class="head"><button class="headbtn" data-act="missing"><h1 id="verdict"></h1><span class="go"><span id="miss"></span>${IC.arrow}</span></button>
@@ -1211,7 +1228,7 @@ function paintOrder() {
 // ── One item: where it sits on the order, line by line; for a kit, everything inside it ──
 function renderItem() {
   const it = S.model.items.find(x => x.key === S.itemKey);
-  const top = `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>`;
+  const top = `<div class="top">${nav("back", S.order)}<span class="stat" id="stat">${esc(statTxt())}</span></div>`;
   if (!it) return top + `<div class="none">That item is no longer on the order.</div>`;
   const kit = it.st === "kit" || it.lines.every(x => x.hdr), plain = kit || it.st === "closed", hc = it.d.length > 30 ? "xs" : (it.d.length > 11 ? "sm" : "");
   let inside = "";
@@ -1259,7 +1276,7 @@ function renderMissing() {
   if (M.vendor.length) body += `<div class="sec">Sub-vendor gear not staged yet (${M.vendor.length})</div>` + M.vendor.map(x => lineRow(x, right(x))).join("");
   if (M.misc.length) body += `<div class="sec">Custom / misc lines not staged (${M.misc.length})</div>` + M.misc.map(x => lineRow(x, right(x))).join("");
   const tab = (k, l) => `<button class="tab" data-act="mview" data-v="${k}" aria-pressed="${(house ? "house" : "kit") === k}"><span>${l}</span><i></i></button>`;
-  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
+  return `<div class="top">${nav("back", S.order)}<span class="stat" id="stat">${esc(statTxt())}</span></div>
     <div class="head"><h1>${M.short.length}</h1><div class="sub">${M.short.length === 1 ? "line" : "lines"} of gear not staged \u00B7 ${pcs(M.short)} pcs \u00B7 ${house ? plural(M.avail.length, "item") : (placesTxt(M) ? "in " + placesTxt(M) : "")}</div></div>
     <div class="tabs txt" role="group" aria-label="Group by">${tab("house", "Warehouse")}${tab("kit", "By kit")}</div>${S.watchMsg ? `<div class="info" role="status">${esc(S.watchMsg)}</div>` : ""}
     ${house ? (M.short.length ? `<div class="tot" style="border-top:none"><div><div class="n${H.none.length ? " yl" : ""}">${H.none.length}</div><div class="c">not in house</div></div><div><div class="n">${H.some.length}</div><div class="c">not enough in house</div></div><div><div class="n">${H.ok.length}</div><div class="c">in the warehouse</div></div></div><div class="totnote">Items, not lines. One item can be short on several lines.</div>` : "")
@@ -1275,7 +1292,7 @@ function renderSummary() {
   const ks = M.kits.filter(x => x.cat === "kitshort"), ko = M.kits.filter(x => x.cat === "kitok"), fix = shipFix(h);
   const sec = (title, arr, right) => arr.length ? `<div class="sec">${title} (${arr.length})</div>` + arr.map(x => lineRow(x, right(x))).join("") : "";
   const deps = M.hasDepts ? `<div class="sec">By department</div>` + M.depts.map(dp => `<div class="row q"><span class="who"><span class="nm">${esc(dp.name)}</span><span class="mt">${plural(dp.lines, "line")}${S.model.closed ? "" : ` \u00B7 ${dp.done.toLocaleString()} of ${dp.o.toLocaleString()} staged`}</span></span>${deptPill(dp)}</div>`).join("") : "";
-  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>
+  return `<div class="top">${nav("back", S.order)}<span class="stat" id="stat">${esc(statTxt())}</span></div>
     <div class="head"><h1${M.closed ? ' class="sm"' : ""}>${M.closed ? "Complete" : (T.o ? Math.floor(T.done / T.o * 100) : 0) + "%"}</h1><div class="sub">${M.closed ? "RentalWorks marks this order complete. It shows no staged, out or returned counts for it." : `${T.done.toLocaleString()} of ${T.o.toLocaleString()} pcs staged${T.out + T.in ? " or out" : ""}${T.in ? " \u00B7 " + T.in.toLocaleString() + " returned" : ""}`}</div></div>
     <div class="tot"><div><div class="n${M.short.length ? " yl" : ""}">${M.short.length}</div><div class="c">lines not staged</div></div><div><div class="n">${T.out.toLocaleString()}</div><div class="c">pcs out the door</div></div><div><div class="n">${ks.length}</div><div class="c">kits short inside</div></div></div>
     <div class="totnote">Kit header lines are left out of the count. RentalWorks stages what is inside them.</div>
@@ -1297,7 +1314,7 @@ function renderSummary() {
 
 // ── What moved between the last two reads ──
 function renderChanges() {
-  const df = S.diff, top = `<div class="top"><button class="back" data-act="back">${IC.back}<span>${esc(S.order)}</span></button><span class="stat" id="stat">${esc(statTxt())}</span></div>`;
+  const df = S.diff, top = `<div class="top">${nav("back", S.order)}<span class="stat" id="stat">${esc(statTxt())}</span></div>`;
   if (!df) return top + `<div class="head"><h1 class="sm">No movement</h1><div class="sub s">Nothing changed between the last two reads on this device.</div></div>`;
   const line = x => x.what === "new" ? `New on the order · ${x.done} of ${x.o} staged` : x.what === "gone" ? `Removed from the order (was ${x.done0} of ${x.o0})`
     : [x.done !== x.done0 ? `staged ${x.done0} → ${x.done}` : "", x.o !== x.o0 ? `ordered ${x.o0} → ${x.o}` : ""].filter(Boolean).join(" · ");
@@ -1319,7 +1336,7 @@ function renderLinks() {
   orders = orders.slice().sort((x, y) => Number(x.order) - Number(y.order));        // p2.8: oldest first, the same order as the Orders screen
   const short = mdy;
   const nl = S.newLink;
-  const top = `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>`;
+  const top = `<div class="top">${nav("back", "Back")}</div>`;
   const note = S.linkMsg ? `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(S.linkMsg)}</div>` : "";
   const inUse = `<div class="sec">Links in use${S.links ? " (" + S.links.length + ")" : ""}</div>
       ${!S.links ? `<div class="none">Loading…</div>` : !S.links.length ? `<div class="none">None yet.</div>` : S.links.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.orders.join(", "))}</span><span class="mt">${esc([c.label, "ends " + short(c.expires), "code ends " + c.code.slice(-4), nl && nl.code === c.code ? "shown above" : ""].filter(Boolean).join(" · "))}</span></span><button class="mini o" data-act="revoke" data-code="${esc(c.code)}">${S.revokeAsk === c.code ? "Tap again" : "Switch off"}</button></div>`).join("")}`;
@@ -1564,7 +1581,7 @@ function renderWatch() {
     : (wait.length ? `<div class="sec">Waiting (${wait.length})</div>` + wait.map(x => row(x, waitSub(x), `${x.done}/${x.o}`, "Stop")).join("") : "")
     + (inn.length ? `<div class="sec">In (${inn.length})</div>` + inn.map(x => row(x, x.order + " · seen " + clock(x.landedAt), `${IC.check} ${x.done}/${x.o}`, "Remove")).join("") : "")
     + (gone.length ? `<div class="sec">No longer on the order (${gone.length})</div>` + gone.map(x => row(x, "No longer on order " + x.order + ".", "", "Remove")).join("") : "");
-  return `<div class="top"><button class="back" data-act="back">${IC.back}<span>Back</span></button></div>
+  return `<div class="top">${nav("back", "Back")}</div>
     <div class="head"><h1 class="sm">Watch list</h1><div class="sub s">On this phone. Tells you when one is shot to the order, the next time this page is open.</div></div>
     ${backs}
     <div class="list" style="border-top:1px solid var(--line)">${body}</div>

@@ -23,6 +23,11 @@
 //      /rw/crew read RentalWorks as that PM, with their own memories, KV copies (rw_shows:<id>, rw_mine:<id>) and crew links.
 //      RentalWorks refusing the token ends that sign-in (401 relogin); the worker never signs in as a PM by itself.
 //      /rw/me, /rw/signout (?forget=1 deletes everything of theirs). PIN only: GET /rw/pms, POST /rw/pms?revoke=<n>.
+// r25: /rw/mine lists the shows AIRTABLE names this person Project Manager on (Events, "ProjectManager Email"), matched by the email
+//      on their RentalWorks account (GET account/session, webUser.email). Not cancelled, not a calendar placeholder, listed through
+//      the load-out day. Each show's order number is looked up in RentalWorks; one that is not an order yet is marked noOrder.
+//      A PM's session gets its own shows' names, dates and order numbers from Airtable and nothing else. Airtable is only read.
+//      No email, an Airtable error, or no shows there: the answer is r24's (RentalWorks ProjectManagerId), marked src "rw".
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -587,6 +592,76 @@ async function rwMineLive(env) {
   if (total > rows.length) body.more = true;
   return body;
 }
+// ── r25: whose show it is comes from Airtable ──
+const RW_EMAIL_RE = /^[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9][a-z0-9.-]{0,62}\.[a-z]{2,24}$/;     // nothing that could leave the quotes of a formula
+const RW_AT_WAIT_MS = 6000, RW_MINE_CHECK_MAX = 12;
+const rwEmailMem = new Map();                                 // scope -> the email on that RentalWorks account, this instance only
+// The email RentalWorks holds for whoever is signed in. Asked directly, never through rwApi: a refusal here must not end a PM's sign-in.
+async function rwEmail(env) {
+  const scope = env.rwScope || 'pin';
+  if (rwEmailMem.has(scope)) return rwEmailMem.get(scope);
+  let email = env.rwPm ? String(env.rwPm.email || '') : '';
+  if (!RW_EMAIL_RE.test(email)) {
+    if (!env.rwPm && !(rwToken && Date.now() - rwToken.at < RW_TOKEN_TTL_MS)) await rwLogin(env);
+    const token = env.rwPm ? env.rwPm.token : rwToken.value;
+    const r = await rwFetch('/api/v1/account/session', { method: 'GET', headers: { 'Accept': 'application/json', 'Authorization': 'Bearer ' + token, 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!r.ok) return '';
+    let s = null; try { s = await r.json(); } catch (e) { s = null; }
+    email = String((s && s.webUser && s.webUser.email) || '').trim().toLowerCase();
+    if (!RW_EMAIL_RE.test(email)) return '';
+    if (env.rwPm && env.DASH_NOTES) { try { const j = await rwPmsLoad(env); if (j.pms[env.rwPm.id]) { j.pms[env.rwPm.id].email = email; await rwPmsSave(env, j); } } catch (e) {} }
+  }
+  rwEmailMem.set(scope, email);
+  while (rwEmailMem.size > 50) rwEmailMem.delete(rwEmailMem.keys().next().value);
+  return email;
+}
+async function rwMineAirtable(env, email) {
+  if (!RW_EMAIL_RE.test(email)) return null;
+  const now = Date.now(), today = rwCentral(now);
+  // Airtable narrows (its TODAY() is UTC, so the window is left wide); the exact rules are applied again below.
+  const formula = "AND(IS_AFTER({Timeline End},DATEADD(TODAY(),-3,'days')),FIND('" + email + "',LOWER(ARRAYJOIN({ProjectManager Email},','))),{Event Type}!='Cancelled',{Event Type}!='Cal')";
+  const q = '/' + EVENTS_TABLE + '?' + qs({ filterByFormula: formula, pageSize: 100, 'fields[]': ['Name', 'QuoteNumber(string)', 'Load In', 'Load Out', 'Timeline End', 'ProjectManager Email', 'Event Type'] });
+  let timer;
+  const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('slow')), RW_AT_WAIT_MS); });
+  let j; try { j = await Promise.race([at(env, q), slow]); } finally { clearTimeout(timer); }
+  const one = v => String(Array.isArray(v) ? (v[0] == null ? '' : v[0]) : (v == null ? '' : v)).trim();
+  const shows = [];
+  for (const rec of (j && Array.isArray(j.records) ? j.records : [])) {
+    const f = (rec && rec.fields) || {};
+    const pms = [].concat(f['ProjectManager Email'] == null ? [] : f['ProjectManager Email']).map(x => String(x).trim().toLowerCase());
+    if (!pms.includes(email)) continue;                       // never trust the search alone: FIND also matches inside a longer address
+    const type = one(f['Event Type']);
+    if (type === 'Cancelled' || type === 'Cal') continue;
+    const name = one(f.Name).slice(0, 120);
+    if (!name) continue;
+    const strike = rwDay(one(f['Load Out'])), end = rwDay(one(f['Timeline End'])), load = rwDay(one(f['Load In']));
+    if (!rwMineKeep(strike, end, today)) continue;            // Iq: a show "should leave on load out date"
+    const no = one(f['QuoteNumber(string)']), order = /^\d{4,8}$/.test(no) ? no : '';
+    const s = { deal: name, order, orders: 0, loadIn: load, strike: strike || end, wh: [], travel: false };
+    if (!order) s.noOrder = true;
+    shows.push(s);
+  }
+  shows.sort((a, b) => (a.loadIn ? 0 : 1) - (b.loadIn ? 0 : 1) || a.loadIn.localeCompare(b.loadIn) || a.deal.localeCompare(b.deal));
+  // Is each show's number an order in RentalWorks yet? A quote that has not become one cannot be opened. Unknown stays openable.
+  let ended = null;
+  await Promise.all(shows.filter(s => s.order).slice(0, RW_MINE_CHECK_MAX).map(async s => {
+    try { await rwFindOrder(env, s.order); }
+    catch (e) { if (e && e.relogin) ended = e; else if (e && e.rwStatus === 404) s.noOrder = true; }
+  }));
+  if (ended) throw ended;
+  const body = { ok: true, fetchedAt: new Date(now).toISOString(), src: 'airtable', shows };
+  if (j && j.offset) body.more = true;
+  return body;
+}
+// Airtable first. No email, an Airtable error, or nothing there for this person: RentalWorks' own Project Manager field, as in r24.
+async function rwMineBest(env) {
+  let viaAirtable = null;
+  try { const email = await rwEmail(env); if (email) viaAirtable = await rwMineAirtable(env, email); }
+  catch (e) { if (e && e.relogin) throw e; viaAirtable = null; }
+  if (viaAirtable && viaAirtable.shows.length) return viaAirtable;
+  const live = await rwMineLive(env); live.src = 'rw';
+  return live;
+}
 async function rwMine(env, scope, wantSaved) {
   const kvKey = scope === 'pin' ? RW_MINE_KEY : RW_MINE_KEY + ':' + scope;     // r24: one KV key per PM
   let kept = {};
@@ -595,7 +670,7 @@ async function rwMine(env, scope, wantSaved) {
   if (wantSaved) return mine && mine.body ? Object.assign({}, mine.body, { saved: new Date(mine.at).toISOString() }) : null;
   const mem = rwMineMem.get(scope);
   if (mem && Date.now() - mem.at < RW_MINE_MS) return mem.body;
-  const body = await rwMineLive(env);
+  const body = await rwMineBest(env);
   rwMineMem.set(scope, { at: Date.now(), body });
   if (env.DASH_NOTES) {
     const changed = !mine || JSON.stringify(mine.body && mine.body.shows) !== JSON.stringify(body.shows) || !!(mine.body && mine.body.more) !== !!body.more;
@@ -764,7 +839,7 @@ async function rwPmEnv(env, id, p) {
     tok = { enc: p.enc, value }; rwPmTok.set(id, tok);
     while (rwPmTok.size > 50) rwPmTok.delete(rwPmTok.keys().next().value);
   }
-  return Object.assign(Object.create(env), { rwScope: id, rwPm: { id, token: tok.value } });
+  return Object.assign(Object.create(env), { rwScope: id, rwPm: { id, token: tok.value, email: typeof p.email === 'string' ? p.email : '' } });
 }
 async function rwPmFromHeader(request, env) {
   const m = RW_SESS_RE.exec(request.headers.get('Authorization') || '');
@@ -781,7 +856,7 @@ async function rwPmFromHeader(request, env) {
 // Forget one PM: their record, sealed token, sessions, saved lists, memories and crew links.
 async function rwPmForget(env, j, id) {
   delete j.pms[id]; await rwPmsSave(env, j);
-  rwPmTok.delete(id); rwMineMem.delete(id);
+  rwPmTok.delete(id); rwMineMem.delete(id); rwEmailMem.delete(id);
   for (const m of [rwAnswers, rwDeals]) for (const k of [...m.keys()]) if (k.startsWith(id + '|')) m.delete(k);
   try { await env.DASH_NOTES.delete(RW_SHOWS_KEY + ':' + id); } catch (e) {}
   try { await env.DASH_NOTES.delete(RW_MINE_KEY + ':' + id); } catch (e) {}
@@ -810,11 +885,11 @@ async function rwSignIn(request, env) {
   if (!id) throw rwFail('RentalWorks did not say who is signed in.', 502);
   delete rl.u[uk]; try { await env.DASH_NOTES.put(RW_RL_KEY, JSON.stringify(rl)); } catch (e) {}
   const j = await rwPmsLoad(env), p = j.pms[id] || { created: now, sessions: [] };
-  p.user = user.slice(0, 80); p.enc = await rwSeal(env, id, token); p.tokAt = now; p.seen = now; p.ended = false;
+  p.user = user.slice(0, 80); p.enc = await rwSeal(env, id, token); p.tokAt = now; p.seen = now; p.ended = false; delete p.email;
   const session = rwB64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   p.sessions = p.sessions.concat({ h: await rwHash(session), at: now, seen: now }).sort((x, y) => y.seen - x.seen).slice(0, RW_SESS_MAX);
   j.pms[id] = p; await rwPmsSave(env, j);
-  rwPmTok.delete(id); rwMineMem.delete(id);
+  rwPmTok.delete(id); rwMineMem.delete(id); rwEmailMem.delete(id);
   return { ok: true, session: 'pm_' + session, user: p.user };
 }
 // A PM's requests: /rw/signin (no session yet), /rw/me, /rw/signout, and the read routes in their own scope.
