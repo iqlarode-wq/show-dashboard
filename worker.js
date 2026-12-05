@@ -14,6 +14,9 @@
 // r21: /rw/deal also says which warehouse each order pulls from (warehouse, wh = its short code), so Pull Status can show one warehouse at a time.
 // r22: every show list read from RentalWorks is also kept in KV (DASH_NOTES key rw_shows). /rw/deal?...&saved=1 answers from that copy at once,
 //      marked `saved`; a plain /rw/deal is still always RentalWorks. A live read of an order whose deal is known skips the "find the order" call.
+// r23: GET /rw/mine (PIN only): "My shows". The RentalWorks sign-in token names its user (claim usersid); orders carry ProjectManagerId.
+//      One read of orderstatus/validateorder/browse filtered on both, grouped by show (DealId, never sent to the page), listed through
+//      each show's load-out (StrikeDate) day. 5-minute memory; KV copy (DASH_NOTES key rw_mine) for &saved=1. A crew link gets 403.
 //
 // Deploy: npx wrangler deploy   (then: npx wrangler secret put DASH_PIN)
 // Or paste this file into the Cloudflare dashboard editor and add the
@@ -276,7 +279,7 @@ const RW_CLIENT_VERSION = '2026.1.012';   // what the RentalWorks web app sent o
 const RW_TOKEN_TTL_MS = 4 * 60 * 1000;    // sign in again after 4 minutes (their tokens are stamped for 5)
 const RW_CACHE_MS = 45 * 1000;            // repeat opens inside 45 s reuse the last answer
 const RW_TIMEOUT_MS = 20000;
-let rwToken = null;                       // { value, at } — memory of this worker instance only, never stored
+let rwToken = null;                       // { value, at, usersid } — memory of this worker instance only, never stored
 const rwAnswers = new Map();              // order number → { at, body }
 
 function rwFail(msg, status) { const e = new Error(msg); e.rwStatus = status || 502; return e; }
@@ -300,8 +303,22 @@ async function rwLogin(env) {
     const why = (j && j.resetpassword) ? 'RentalWorks wants the password reset' : String((j && j.statusmessage) || ('HTTP ' + r.status)).slice(0, 160);
     throw rwFail('RentalWorks refused the sign-in: ' + why, 502);
   }
-  rwToken = { value: String(j.access_token), at: Date.now() };
+  rwToken = { value: String(j.access_token), at: Date.now(), usersid: rwWho(String(j.access_token)) };
   return rwToken.value;
+}
+
+// r23: who a RentalWorks token belongs to. Its middle part is JSON; the claim's name may be a full URI ending in /usersid.
+// Returns '' for anything unexpected: the caller treats that as "RentalWorks did not say who is signed in". Never logged, never sent.
+function rwWho(token) {
+  try {
+    const p = String(token).split('.')[1]; if (!p) return '';
+    const b = p.replace(/-/g, '+').replace(/_/g, '/'), pad = b + '='.repeat((4 - b.length % 4) % 4);
+    const claims = JSON.parse(atob(pad));
+    if (!claims || typeof claims !== 'object') return '';
+    const k = Object.keys(claims).find(n => n.split('/').pop().toLowerCase() === 'usersid');
+    const v = k ? String(claims[k]) : '';
+    return /^[A-Za-z0-9]{4,24}$/.test(v) ? v : '';
+  } catch (e) { return ''; }
 }
 
 // One authenticated read. A refused token is dropped and the call is tried once more with a fresh sign-in.
@@ -505,6 +522,70 @@ async function rwDealOrders(env, orderNo, wantSaved) {
   return body;
 }
 
+// ── r23: "My shows" ──
+const RW_MINE_MS = 5 * 60 * 1000, RW_MINE_KEY = 'rw_mine', RW_MINE_REWRITE_MS = 15 * 60 * 1000;
+const rwMineMem = new Map();                                  // scope -> { at, body }. Only 'pin' in r23; a PM's scope in r24.
+const rwCentral = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+function rwDay(v) {                                           // RentalWorks dates arrive as YYYY-MM-DD (seen 2026-12-04); accept M/D/YYYY too
+  const s = String(v == null ? '' : v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0');
+  return '';
+}
+// Iq, 2026-12-04: a show "should leave on load out date". Listed through its load-out day; with no load-out date, while its gear is due back.
+const rwMineKeep = (strike, stop, today) => strike ? strike >= today : (!stop || stop >= today);
+async function rwMineLive(env) {
+  if (!(rwToken && Date.now() - rwToken.at < RW_TOKEN_TTL_MS)) await rwLogin(env);
+  const uid = rwToken && rwToken.usersid;
+  if (!uid) throw rwFail('RentalWorks did not say who is signed in.', 502);
+  const now = Date.now(), today = rwCentral(now), yday = rwCentral(now - 86400000);
+  const d = await rwApi(env, '/api/v1/orderstatus/validateorder/browse', rwBrowse('OrderStatus', {
+    pagesize: '200', searchfieldoperators: ['=', '>='], searchfields: ['ProjectManagerId', 'EstimatedStopDate'],
+    searchfieldvalues: [uid, yday], searchfieldtypes: ['text', 'date'], searchseparators: [',', ','], searchcondition: ['and', 'and']
+  }));
+  const ix = rwIndex(d), rows = (d && d.Rows) || [];
+  const cell = (r, f) => (f in ix && r[ix[f]] != null) ? String(r[ix[f]]).trim() : '';
+  const shows = new Map();
+  for (const r of rows) {
+    if (cell(r, 'ProjectManagerId') !== uid) continue;                 // never trust the search alone
+    if (cell(r, 'Status').toUpperCase() === 'CANCELLED') continue;
+    const no = cell(r, 'OrderNumber'), deal = cell(r, 'DealId');
+    if (!/^\d{4,8}$/.test(no) || !RW_DEALID_RE.test(deal)) continue;
+    const strike = rwDay(cell(r, 'StrikeDate')), stop = rwDay(cell(r, 'EstimatedStopDate')), load = rwDay(cell(r, 'LoadInDate'));
+    if (!rwMineKeep(strike, stop, today)) continue;
+    let s = shows.get(deal);
+    if (!s) { s = { deal: cell(r, 'Deal').slice(0, 120), order: no, orders: 0, loadIn: '', strike: '', wh: [], travel: false }; shows.set(deal, s); }
+    s.orders++;
+    if (Number(no) > Number(s.order)) s.order = no;
+    if (load && (!s.loadIn || load < s.loadIn)) s.loadIn = load;
+    if (strike && strike > s.strike) s.strike = strike;
+    const wh = cell(r, 'WarehouseCode').slice(0, 12); if (wh && !s.wh.includes(wh) && s.wh.length < 6) s.wh.push(wh);
+    if (cell(r, 'ExhibitsTravelPm').toLowerCase() === 'true') s.travel = true;
+  }
+  const list = [...shows.values()].sort((a, b) => (a.loadIn ? 0 : 1) - (b.loadIn ? 0 : 1) || a.loadIn.localeCompare(b.loadIn) || a.deal.localeCompare(b.deal));
+  const body = { ok: true, fetchedAt: new Date(now).toISOString(), shows: list };
+  const total = Number(d && d.TotalRows);
+  if (total > rows.length) body.more = true;
+  return body;
+}
+async function rwMine(env, scope, wantSaved) {
+  let kept = {};
+  if (env.DASH_NOTES) { try { kept = JSON.parse((await env.DASH_NOTES.get(RW_MINE_KEY)) || '{}') || {}; } catch (e) { kept = {}; } }
+  const mine = kept[scope];
+  if (wantSaved) return mine && mine.body ? Object.assign({}, mine.body, { saved: new Date(mine.at).toISOString() }) : null;
+  const mem = rwMineMem.get(scope);
+  if (mem && Date.now() - mem.at < RW_MINE_MS) return mem.body;
+  const body = await rwMineLive(env);
+  rwMineMem.set(scope, { at: Date.now(), body });
+  if (env.DASH_NOTES) {
+    const changed = !mine || JSON.stringify(mine.body && mine.body.shows) !== JSON.stringify(body.shows) || !!(mine.body && mine.body.more) !== !!body.more;
+    if (changed || Date.now() - (mine.at || 0) > RW_MINE_REWRITE_MS) {
+      try { kept[scope] = { at: Date.now(), body }; await env.DASH_NOTES.put(RW_MINE_KEY, JSON.stringify(kept)); } catch (e) {}      // never fails the request
+    }
+  }
+  return body;
+}
+
 const rwJson = cors => (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const rwOrderParam = url => { const o = (url.searchParams.get('order') || '').trim(); return /^\d{4,8}$/.test(o) ? o : ''; };
 
@@ -514,6 +595,11 @@ async function handleRwStatus(request, url, env, cors) {
   try {
     if (request.method !== 'GET') return json({ ok: false, error: 'Method not allowed' }, 405);
     if (!env.DASH_PIN) return json({ ok: false, error: 'This route needs the dashboard PIN to be set on the worker.' }, 503);
+    if (url.pathname === '/rw/mine') {                        // r23
+      const saved = url.searchParams.get('saved') === '1';
+      const body = await rwMine(env, 'pin', saved);
+      return body ? json(body) : json({ ok: false, none: true, error: 'No saved list yet.' }, 404);
+    }
     const order = rwOrderParam(url);
     if (!order) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
     if (url.pathname === '/rw/deal') return json(await rwDealOrders(env, order, url.searchParams.get('saved') === '1'));
@@ -580,6 +666,7 @@ async function handleRwCrew(request, url, env, cors) {
     const entry = RW_CODE_RE.test(code) && env.DASH_NOTES ? (await rwCrewLoad(env)).codes[code] : null;
     if (!entry) return json({ ok: false, crew: true, error: 'This crew link is not valid any more. Ask for a new one.' }, 401);
     if (url.pathname === '/rw/crew/me') return json({ ok: true, label: entry.label || '', orders: entry.orders, expires: new Date(entry.exp).toISOString() });
+    if (url.pathname === '/rw/mine') return json({ ok: false, error: 'A crew link cannot see this.' }, 403);       // r23
     if (url.pathname !== '/rw/status' && url.pathname !== '/rw/deal') return json({ ok: false, error: 'Not found' }, 404);
     const order = rwOrderParam(url);
     if (!order) return json({ ok: false, error: 'Missing or invalid order number.' }, 400);
@@ -621,7 +708,7 @@ export default {
       }
 
       // ═══ RentalWorks order status (r17) — read-only; used only by the /pull page. See the block above `export default`. ═══
-      if (url.pathname === '/rw/status' || url.pathname === '/rw/deal') {
+      if (url.pathname === '/rw/status' || url.pathname === '/rw/deal' || url.pathname === '/rw/mine') {
         return await handleRwStatus(request, url, env, cors);
       }
       if (url.pathname === '/rw/crew') {

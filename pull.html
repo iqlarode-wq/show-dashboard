@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-04 p3.6 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
+<!-- build: 2026-12-04 p3.7 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -477,7 +477,7 @@ async function getJson(path) {
   const res = await fetch(`${WORKER}${path}${path.includes("?") ? "&" : "?"}${auth()}`, { cache: "no-store" });
   if (res.status === 401) { const e = new Error(S.crew ? "Crew link refused" : "PIN rejected"); e.auth = true; throw e; }
   let j = null; try { j = await res.json(); } catch (e) { j = null; }
-  if (!j || !j.ok) { const e = new Error((j && j.error) || ("The worker answered HTTP " + res.status + ".")); e.status = res.status; throw e; }
+  if (!j || !j.ok) { const e = new Error((j && j.error) || ("The worker answered HTTP " + res.status + ".")); e.status = res.status; e.none = !!(j && j.none); throw e; }
   return j;
 }
 async function fetchStatus(order, fresh) {
@@ -633,7 +633,7 @@ function setOrder(order, keep) {
 }
 // ── p2.6: the picked set. Tick orders on the Orders screen, then move between them: swipe, tap a number, or the arrow keys. ──
 // The address always names the order on screen (/pull?order=N) and is bare on Orders, so reload and Back land where you were.
-const NO_ORDER = { pick: 1, gate: 1, ended: 1, boot: 1, watch: 1 };
+const NO_ORDER = { pick: 1, gate: 1, ended: 1, boot: 1, watch: 1, shows: 1 };
 function urlOf() { return location.pathname + (S.order && !NO_ORDER[S.screen] ? "?order=" + S.order : ""); }
 function saveSet(a) { S.set = [...new Set(a)].filter(o => ORDER_RE.test(o)).sort((x, y) => Number(x) - Number(y)); store.set("pull_set", { orders: S.set, at: Date.now() }); }
 const setActive = () => S.set.length > 1 && S.set.includes(S.order) && (!S.crew || !!(S.crewInfo && S.set.every(o => S.crewInfo.orders.includes(o))));
@@ -907,7 +907,99 @@ function renderPick() {
     <div class="list"${lists && !tabs && !waitInfo ? ' style="border-top:1px solid var(--line)"' : ""}>${show}${waitRow}${recent.length ? `<div class="sec">${show || tabs ? "Other recent orders" : "Recent"}</div>` + recent.map(orow).join("") : ""}
       ${(S.model || S.deal) && !S.showWait ? `<button class="linkrow" data-act="links"${lists ? "" : ' style="border-top:1px solid var(--line)"'}><span>Crew links: let crew see this show's orders</span>${IC.arrow}</button>` : ""}
       ${!S.crew && !S.showWait ? `<button class="linkrow" data-act="watchlist"${lists || S.model || S.deal ? "" : ' style="border-top:1px solid var(--line)"'}><span>${esc(watchLabel())}</span>${IC.arrow}</button>` : ""}
+      ${!S.crew && !S.showWait && !S.mineNone ? `<button class="linkrow" data-act="myshows"><span>${S.mine && Array.isArray(S.mine.shows) ? "My shows: " + S.mine.shows.length : "My shows"}</span>${IC.arrow}</button>` : ""}
       ${lists ? entry : ""}</div>${bar}`;
+}
+// ════════ p3.7: My shows ════════
+// The worker reads RentalWorks as Iq and lists the shows where he is the Project Manager on at least one order, through each
+// show's load-out day (Iq: "should leave on load out date"). This phone keeps the last answer (pull_mine, 14 days) so the screen
+// opens at once; with nothing on the phone it asks the worker's own saved copy first, then the live read.
+// S.mineNone: the worker is older than r23 (404 that is not "nothing saved"): no row, no screen, Orders as before.
+const MINE_KEEP = 14 * 86400000, MINE_STALE = 5 * 60000;
+const MINE_WORDS = { wait: "Reading your shows from RentalWorks. About 5 seconds.", empty: "No shows on your name in RentalWorks from today on.",
+  downSaved: at => `RentalWorks did not answer. This is what was saved at ${at}.`, downNone: "RentalWorks did not answer. Open an order by number instead.",
+  more: "Showing the first 200 orders on your name." };
+function mineKept() { const k = store.get("pull_mine", null); return k && k.body && Array.isArray(k.body.shows) && Date.now() - k.at < MINE_KEEP ? k : null; }
+async function loadMine() {
+  if (S.crew || !pin() || S.mineBusy || S.mineNone) return;
+  S.mineBusy = true; S.mineErr = ""; S.mineWaitFull = false;
+  setTimeout(() => { if (S.mineBusy && !S.mine) { S.mineWaitFull = true; if (S.screen === "shows") render(); } }, 500);     // the half-second hold (p3.4)
+  if (S.screen === "shows") render();
+  try {
+    if (!S.mine) {                                            // nothing on this phone: the worker's saved copy first (answers at once)
+      try {
+        const s = await getJson("/rw/mine?saved=1");
+        if (Array.isArray(s.shows) && !S.mine) { S.mine = s; S.mineSaved = s.saved || ""; if (S.screen === "shows" || onOrders()) render(); }
+      } catch (e) { if (e.auth || (e.status === 404 && !e.none)) throw e; }     // "nothing saved yet": go on to the live read
+    }
+    const j = await getJson("/rw/mine");
+    if (!Array.isArray(j.shows)) throw new Error("The worker sent no list.");
+    S.mine = j; S.mineSaved = ""; S.mineAt = Date.now();
+    store.set("pull_mine", { at: Date.now(), body: j });
+  } catch (e) {
+    if (e.auth) { authFail(); }
+    else if (e.status === 404 && !e.none) { S.mineNone = true; if (S.screen === "shows") { S.screen = "pick"; try { history.replaceState({ screen: "pick" }, "", urlOf()); } catch (x) {} } }
+    else S.mineErr = e.message || "RentalWorks did not answer.";
+  } finally {
+    S.mineBusy = false;
+    if (S.screen === "shows" || onOrders() || S.screen === "gate") render();
+  }
+}
+// Dates in his words: "today", "tomorrow", else "Sat 12/5". From the device's own calendar day, as the ship-date line does.
+function dayDiff(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); if (!m) return null; const n = new Date(); return Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000); }
+function dayWord(s) {
+  const d = dayDiff(s); if (d === null) return "";
+  if (d === 0) return "today"; if (d === 1) return "tomorrow";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s), dt = new Date(+m[1], +m[2] - 1, +m[3]);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getDay()] + " " + (+m[2]) + "/" + (+m[3]);
+}
+function showMeta(s) {
+  return [s.loadIn ? "Load-in " + dayWord(s.loadIn) : "", s.strike ? (s.loadIn ? "load-out " : "Load-out ") + dayWord(s.strike) : "no load-out date",
+    plural(Number(s.orders) || 0, "order") + " on your name", (s.wh || []).join(", ")].filter(Boolean).join(" \u00B7 ");
+}
+// The headline is the next call, not the screen's name. Three cases; the screen's spoken name stays "My shows".
+function mineHead(shows) {
+  if (!shows.length) return { h: "No shows on your name", sub: "" };
+  const on = shows.filter(s => s.loadIn && dayDiff(s.loadIn) <= 0);
+  const total = plural(shows.length, "show") + " on your name";
+  if (on.length) return { h: plural(on.length, "show") + " on now", sub: on.map(s => s.deal).join(", ") + " \u00B7 " + total };
+  const next = shows.find(s => s.loadIn);
+  if (next) { const d = dayDiff(next.loadIn); return { h: d === 0 ? "Load-in today" : d === 1 ? "Load-in tomorrow" : "Load-in in " + d + " days", sub: next.deal + " \u00B7 " + total }; }
+  return { h: "My shows", sub: total };
+}
+function renderShows() {
+  const m = S.mine, shows = m && Array.isArray(m.shows) ? m.shows : null;
+  const savedAt = S.mineSaved ? clock(S.mineSaved) : "";
+  const stat = S.mineBusy ? (savedAt ? `Saved ${savedAt}. Reading RentalWorks…` : shows ? "Reading RentalWorks…" : "") : m && m.fetchedAt ? ["As of " + clock(m.fetchedAt), ago(m.fetchedAt)].filter(Boolean).join(" \u00B7 ") : "";
+  // Laptop: the Orders pane on the left already has the Dashboard link, the order box and the Watch list; the main pane does not repeat them.
+  const top = `<div class="top">${sideOn ? "<span></span>" : `<a class="back" href="/">${IC.back}<span>Dashboard</span></a>`}
+      <button class="statbtn${S.mineBusy ? " spin" : ""}" data-act="minerefresh" aria-label="Read my shows again from RentalWorks"><span class="stat">${esc(stat)}</span>${IC.refresh}</button></div>`;
+  const tail = sideOn ? "" : `<button class="linkrow" data-act="showsorders"><span>Open an order by number</span>${IC.arrow}</button>
+      <button class="linkrow" data-act="watchlist"><span>${esc(watchLabel())}</span>${IC.arrow}</button>`;
+  const head = (h, sub) => `<div class="head"><h1 aria-label="${esc(h === "My shows" ? h : h + ", My shows")}">${esc(h)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  if (!shows) {
+    const waiting = S.mineBusy && !S.mineErr;
+    const quiet = waiting && !S.mineWaitFull;
+    const info = quiet ? "" : `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(waiting ? MINE_WORDS.wait : MINE_WORDS.downNone)}${waiting ? `<span class="wspin">${IC.refresh}</span>` : ""}</div>`;
+    return top + head("My shows", "") + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${tail}</div>`;
+  }
+  const hd = mineHead(shows);
+  const msgs = [S.mineErr && savedAt ? MINE_WORDS.downSaved(savedAt) : S.mineErr && m.fetchedAt ? MINE_WORDS.downSaved(clock(m.fetchedAt)) : "", m.more ? MINE_WORDS.more : ""].filter(Boolean);
+  const info = msgs.map((t, i) => `<div class="info"${i === 0 ? ' style="border-top:1px solid var(--line)"' : ""}>${esc(t)}</div>`).join("");
+  const rows = shows.length ? shows.map(s => `<button class="row" data-act="showopen" data-order="${esc(s.order)}"><span class="who"><span class="nm">${esc(s.deal || "Order " + s.order)}</span><span class="mt">${esc(showMeta(s))}</span></span>${IC.arrow}</button>`).join("")
+    : `<div class="none">${esc(MINE_WORDS.empty)}</div>`;
+  return top + head(hd.h, esc(hd.sub)) + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${rows}${tail}</div>`;
+}
+// A show opens as Orders: the show's list (this phone's copy at once, or the waiting screen), then the live read.
+function openShow(order) {
+  if (!ORDER_RE.test(order)) return;
+  S.sendAsk = false; S.pickMsg = "";
+  if (S.deal && S.deal.orders.some(o => o.order === order)) S.showWait = "";
+  else if (dealUse(order)) { S.showWait = ""; S.dealFresh = false; }
+  else { S.deal = null; S.showWait = order; S.waitFull = false; setTimeout(() => { if (S.showWait && !S.waitFull) { S.waitFull = true; if (onOrders()) render(); } }, 500); }
+  S.dealBusy = true; S.dealFresh = false;
+  go("pick");
+  loadDeal(order, true); if (S.deal) checkAll();
 }
 function renderLoading() {
   return `<div class="top"><button class="back" data-act="orders">${IC.back}<span>Orders</span></button></div>
@@ -1181,6 +1273,8 @@ function renderPickMain() {
 function render() {
   if (NEEDS_MODEL[S.screen] && !S.model && !(S.screen === "links" && S.deal && !S.crew)) S.screen = S.order && S.loading ? "loading" : "pick";
   if (S.screen === "links" && S.crew) S.screen = "order";
+  if (S.screen === "shows" && (S.crew || S.mineNone)) S.screen = "pick";       // p3.7: a crew link never; an older worker never
+  document.title = S.screen === "shows" ? "My shows · Pull Status" : "Pull Status";
   setScreen(S.screen);
   wRefresh(); awaySync();
   const oi = $("ordInput"), typed = oi ? oi.value : "";     // Orders redraws itself as the checks come in: keep what is being typed
@@ -1189,7 +1283,7 @@ function render() {
   const back = () => { if (typed) { const n = $("ordInput"); if (n && !n.value) n.value = typed; } focusBack(keep); };
   paintSide();
   if (S.screen === "order" && $("list") && $("q")) { paintOrder(); back(); return; }     // keep the search box (and the keyboard) where it is
-  const fn = { gate: renderGate, ended: renderEnded, pick: sideOn ? renderPickMain : renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks, watch: renderWatch }[S.screen];
+  const fn = { gate: renderGate, ended: renderEnded, pick: sideOn ? renderPickMain : renderPick, loading: renderLoading, order: renderOrder, item: renderItem, missing: renderMissing, summary: renderSummary, changes: renderChanges, links: renderLinks, watch: renderWatch, shows: renderShows }[S.screen];
   const moved = drawn !== "" && drawn !== S.screen;          // p2.9: a different screen from the one before
   app().innerHTML = fn ? fn() : "";
   drawn = S.screen;
@@ -1570,6 +1664,10 @@ document.addEventListener("click", e => {
   else if (act === "copy") copyMissing();
   else if (act === "watch") watchToggle(el.dataset.k);
   else if (act === "watchlist") { S.watchMsg = ""; go("watch"); }
+  else if (act === "myshows") { go("shows"); if (!S.mine || !S.mineAt || Date.now() - S.mineAt > MINE_STALE) loadMine(); }
+  else if (act === "minerefresh") loadMine();
+  else if (act === "showopen") openShow(el.dataset.order);
+  else if (act === "showsorders") { go("pick"); focusOn("#ordInput"); }
   else if (act === "wstop") { const w = watchGet(); w.items = w.items.filter(x => !(x.order === el.dataset.order && x.key === el.dataset.k)); watchPut(w); render(); }
   else if (act === "wclear") { const w = watchGet(); w.items = w.items.filter(x => x.state === "waiting"); watchPut(w); render(); }
   else if (act === "wopen") {
@@ -1682,12 +1780,18 @@ async function boot() {
   // a bare /pull is the show last looked at. The saved list shows at once and is read again straight away.
   const show = ((params && params.get("show")) || "").trim(), last = store.raw("pull_order");
   const key = ORDER_RE.test(show) ? show : ORDER_RE.test(last) ? last : (S.deal && ORDER_RE.test(S.deal.order) ? S.deal.order : "");
+  { const k = mineKept(); if (k) { S.mine = k.body; S.mineAt = 0; } }                    // p3.7: on screen at once; read again below
+  if (!key) {                                                 // p3.7: nothing to open: his shows, from RentalWorks
+    S.screen = "shows"; try { history.replaceState({ screen: "shows" }, ""); } catch (e) {}
+    render(); loadMine(); return;
+  }
   if (key && !(S.deal && S.deal.orders.some(o => o.order === key)) && !dealUse(key)) { S.deal = null; S.showWait = key; }     // p3.2: any show this phone has kept opens at once
   S.dealBusy = !!key;                                         // loadDeal below is about to ask
   if (S.showWait) { S.waitFull = false; setTimeout(() => { if (S.showWait && !S.waitFull) { S.waitFull = true; if (onOrders()) render(); } }, 500); }
   S.screen = "pick"; try { history.replaceState({ screen: "pick" }, ""); } catch (e) {}
   render();
   if (key) { loadDeal(key, true); if (S.deal) checkAll(); }
+  loadMine();                                                 // p3.7: quietly, for the "My shows" row on Orders
 }
 const live = () => S.data && NEEDS_MODEL[S.screen];
 function due() { return live() && Date.now() - new Date(S.data.fetchedAt).getTime() >= REFRESH_MS; }
