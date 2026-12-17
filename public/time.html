@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Show Hours</title>
-<!-- build: 2026-11-15 t1.4 (show time tracking: crew hours per day, drafts held on the page, push to Airtable Time Tracking on Iq's tap) -->
+<!-- build: 2026-12-17 t1.5 (t1.4, and: start and end are picked on half-hour wheels that open on 8:00 AM to 6:00 PM; every day tab says how many of its crew are logged, and a strip under the tabs lists the days still missing hours) -->
 <style>
   /* One flat colour per screen: orange = the day, coral = one person's hours, black = review before pushing, red = overtime.
      Big light headline, small dark text, thin white hairlines, yellow pill for the one main action. */
@@ -52,7 +52,7 @@
 
   .tabs { display: flex; gap: 2px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 48px; min-width: 58px; padding: 8px 6px 0 6px; font-size: 15px; white-space: nowrap; }
+  .tab { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; min-width: 58px; padding: 8px 6px 0 6px; font-size: 15px; white-space: nowrap; }
   .tab i { display: block; width: 100%; height: 2px; background: transparent; }
   .tab b { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 3px; vertical-align: 2px; }
   .tab b.y { background: var(--yellow); } .tab b.k { background: var(--black); }
@@ -136,6 +136,31 @@
   .grp .it .l { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; font-size: 13px; font-weight: 500; }
   .grp .it .nt { font-size: 12px; white-space: pre-wrap; }
 
+
+  /* t1.5: start and end are wheels of half-hour steps. Three rows show; the middle one is the time. */
+  .wheels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 20px 12px 20px; }
+  .wl { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; font-weight: 500; }
+  .wrap { position: relative; }
+  .wrap::before, .wrap::after { content: ""; position: absolute; left: 16px; right: 16px; height: 1px; background: rgba(31,15,5,.2); pointer-events: none; z-index: 1; }
+  .wrap::before { top: 48px; } .wrap::after { top: 96px; }
+  .wheel { height: 144px; padding: 46px 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+           border-radius: 16px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); cursor: ns-resize; }
+  .wheel::-webkit-scrollbar { display: none; }
+  .wheel:focus-visible { outline: none; border-color: var(--black); border-radius: 16px; }
+  .wi { display: flex; align-items: center; justify-content: center; height: 48px; scroll-snap-align: center; font-size: 16px; color: rgba(31,15,5,.45); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+  .wi[aria-selected="true"] { font-size: 22px; font-weight: 500; color: var(--ink); }
+  /* t1.5: how full each day is. On a tab: white = everyone logged, outline = some still missing. */
+  .tab em { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 34px; height: 20px; padding: 0 7px; border-radius: 10px; font-style: normal; font-size: 12px; font-weight: 500; line-height: 1; border: 1.5px solid transparent; }
+  .tab em.full { background: #FFFFFF; color: var(--ink); }
+  .tab em.part { border-color: #FFFFFF; }
+  .tab em.later { opacity: .6; }
+  .gaps { display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 20px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 500; }
+  .gaps .gl { flex: none; }
+  .gaps .gs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-right: 20px; }
+  .gaps .gs::-webkit-scrollbar { display: none; }
+  .gap { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #FFFFFF; color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .gaps.ok { gap: 8px; padding: 14px 20px; }
+
   #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 20px; background: #FFFFFF; color: var(--ink); font-size: 13px; font-weight: 500; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 50; }
   .gate { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 20px; }
   .gate input { height: 56px; padding: 0 16px; border-radius: 16px; border: 2px solid #FFFFFF; background: #FFFFFF; color: var(--ink); font-size: 20px; }
@@ -164,6 +189,7 @@ const OT_AFTER = 10;                            // hours before overtime starts
 const PICK_LOOKBACK = 60;                       // days a wrapped show stays in the show list
 const ARCHIVE_LOOKBACK = 730;                   // how far back "Past shows" reaches
 const ME = "Iqral";
+const DEF_START = "08:00", DEF_END = "18:00";   // Iq, 2026-12-17: a new entry opens on 8:00 AM to 6:00 PM (10 h, no overtime)
 
 const EV_FIELDS = ["Name","Timeline Start","Timeline End","Venue City","Booth Number","Travel In","Load In","Show Start","Show End","Load Out","Travel Out"];
 const POS_FIELDS = ["Name (from Crew)","Phone Number (from Crew)","Status","Short Name (from Roles)","Timeline Start","Timeline End","Start (from Timeline Dates)","End (from Timeline Dates)"];
@@ -236,6 +262,7 @@ function fmtT(hm) {
   const [h, m] = hm.split(":").map(Number);
   return `${h % 12 || 12}:${pad(m)}${h < 12 ? "a" : "p"}`;
 }
+function fmtT12(hm) { const [h, m] = hm.split(":").map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? "AM" : "PM"}`; }
 function fmtRange(s, e) { return `${fmtT(s)} – ${fmtT(e)}`; }
 function fmtH(h) { return (Math.round(h * 100) / 100).toString(); }
 function fmtClock(ms) { return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
@@ -509,6 +536,13 @@ function liveDraftKeys() { return Object.keys(S.drafts).filter(k => !S.drafts[k]
 function crewById(id) { return S.crew.find(c => c.id === id); }
 function onDay(c, day) { return !c.stints.length || c.stints.some(x => (!x.a || x.a <= day) && (!x.b || day <= x.b)); }
 
+// t1.5: how full a day is. need = tracked crew scheduled that day; left = those with no hours yet.
+// due = the day has come (today or earlier), so a gap on it is a real gap and not just a day that has not happened.
+function dayStatus(day) {
+  const need = S.crew.filter(c => !c.staff && tracked(c) && onDay(c, day));
+  const left = need.filter(c => cell(c.id, day).kind === "none");
+  return { need: need.length, done: need.length - left.length, left: left.length, due: day <= todayYmd() };
+}
 function dayList() {
   const set = new Set();
   if (S.ev && S.ev.start && S.ev.end && S.ev.start <= S.ev.end) {
@@ -562,6 +596,7 @@ function render() {
   setScreen(S.screen);
   const fn = { gate: renderGate, shows: renderShows, archive: renderArchive, day: renderDay, entry: renderEntry, review: renderReview, ot: renderOt }[S.screen];
   app().innerHTML = fn();
+  if (S.screen === "entry") placeWheels();
   if (S.screen === "day") { const cur = document.querySelector('.tab[aria-current="true"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest", inline: "center" }); }
 }
 function go(screen, replace) {
@@ -704,8 +739,19 @@ function renderDay() {
     const cs = S.crew.map(c => cell(c.id, d)).filter(x => x.kind !== "none");
     const mark = cs.some(x => x.kind === "draft" || x.kind === "edit") ? '<b class="y"></b>' : cs.length ? '<b class="k"></b>' : "";
     const state = cs.some(x => x.kind === "draft" || x.kind === "edit") ? ", has drafts" : cs.length ? ", in Airtable" : "";
-    return `<button class="tab" data-act="day" data-day="${d}" aria-label="${esc(fmtDay(d, "long") + state)}"${d === day ? ' aria-current="true"' : ""}><span>${esc(fmtDay(d, "tab"))}${mark}</span><i></i></button>`;
+    const st = dayStatus(d);
+    const full = st.need > 0 && !st.left;
+    const meter = !st.need || (!st.due && !st.done) ? "<em></em>"
+      : `<em class="${full ? "full" : "part"}${st.due ? "" : " later"}">${full ? IC.check : ""}${st.done}/${st.need}</em>`;
+    const said = st.need ? `, ${st.done} of ${st.need} logged` : "";
+    return `<button class="tab" data-act="day" data-day="${d}" aria-label="${esc(fmtDay(d, "long") + said + state)}"${d === day ? ' aria-current="true"' : ""}><span>${esc(fmtDay(d, "tab"))}${mark}</span>${meter}<i></i></button>`;
   }).join("");
+  const dueDays = days.filter(d => { const st = dayStatus(d); return st.due && st.need; });
+  const gapDays = dueDays.filter(d => dayStatus(d).left);
+  const allIn = days.every(d => d <= todayYmd());
+  const gapsHtml = gapDays.length
+    ? `<div class="gaps"><span class="gl">${gapDays.length} day${gapDays.length > 1 ? "s" : ""} missing hours</span><div class="gs">${gapDays.map(d => `<button class="gap" data-act="day" data-day="${d}">${esc(fmtDay(d, "tab"))}, ${dayStatus(d).left} left</button>`).join("")}</div></div>`
+    : dueDays.length ? `<div class="gaps ok">${IC.check}<span>${allIn ? "Every day has hours for everyone" : "Every day through today has hours for everyone"}</span></div>` : "";
   const o = otTotals();
   const pend = pendingCells();
   const pendH = pend.reduce((a, c) => a + c.cnt.h, 0), pendOt = pend.reduce((a, c) => a + c.cnt.ot, 0);
@@ -714,6 +760,7 @@ function renderDay() {
   return `<div class="top"><a class="back" href="?">${IC.back}<span>${esc(S.ev.short)}</span></a><span class="stat" id="stat">${esc(statTxt())}</span></div>
     <div class="head"><h1${dayTitle(day).length > 9 ? ' class="sm"' : ""}>${esc(dayTitle(day))}</h1><div class="sub">${esc(dayLabel(day) ? fmtDay(day, "long") : dayDate(day).toLocaleDateString("en-US", { month: "long", day: "numeric" }))} · ${logged} of ${sched.length} logged</div></div>
     <div class="tabs" role="group" aria-label="Day">${tabs}</div>
+    ${gapsHtml}
     <button class="linkrow" data-act="ot"><span>Overtime this show: ${o.ot} h${o.unbilled ? `, ${o.unbilled} not billed` : ""}</span>${IC.arrow}</button>
     ${S.loadErr ? `<div class="info">${esc(S.loadErr)}</div>` : ""}
     <div class="list">
@@ -735,7 +782,10 @@ function openEntry(k) {
   const [posId, day] = k.split("|");
   const x = cell(posId, day);
   S.editKey = k; S.copyOpen = false;
-  S.form = { s: x.kind === "none" ? "" : x.s, e: x.kind === "none" ? "" : x.e, c: x.c || 0, n: x.n || "", all: false };
+  // t1.5: a new entry opens on 8:00 AM to 6:00 PM. ks / ke remember the times a record came with, so a time that is
+  // not on the half hour (typed in Airtable) stays on the wheel and is only replaced if Iq scrolls away from it.
+  S.form = { s: x.kind === "none" ? DEF_START : x.s, e: x.kind === "none" ? DEF_END : x.e, c: x.c || 0, n: x.n || "", all: false,
+             ks: x.kind === "none" ? "" : x.s, ke: x.kind === "none" ? "" : x.e };
   go("entry");
 }
 function prevEntry(posId, day) {
@@ -768,6 +818,40 @@ function calcHtml() {
   return `<div><div class="n">${fmtH(x.cnt.h)} h</div><div class="c">${x.over ? "ends the next day" : x.cnt.ot ? "rounded up past 10 h" : "time worked"}</div></div>
     <div class="r">${x.cnt.ot ? `<span class="pill y lg">${x.cnt.ot} h overtime</span><span class="c">anything past ${OT_AFTER} h</span>` : `<span class="c">no overtime</span>`}</div>`;
 }
+// ── Time wheels (t1.5): every half hour of the day, plus any odd time the entry already holds ──
+function wheelOpts(val, keep) {
+  const o = [];
+  for (let i = 0; i < 48; i++) o.push(pad(i >> 1) + ":" + (i % 2 ? "30" : "00"));
+  for (const v of [val, keep]) if (/^\d\d:\d\d$/.test(v || "") && !o.includes(v)) o.push(v);
+  return o.sort();
+}
+function wheelHtml(id, label, val, keep) {
+  return `<div class="wl"><span id="${id}L">${label}</span><div class="wrap"><div class="wheel" id="${id}" role="listbox" tabindex="0" aria-labelledby="${id}L" data-v="${esc(val)}">${
+    wheelOpts(val, keep).map(v => `<div class="wi" role="option" data-act="wpick" data-v="${v}" aria-selected="${v === val}">${fmtT12(v)}</div>`).join("")}</div></div></div>`;
+}
+function wheelRow(w) { const o = w.querySelector(".wi"); return (o && o.offsetHeight) || 48; }
+function placeWheels() {
+  for (const id of ["fS", "fE"]) {
+    const w = document.getElementById(id); if (!w) continue;
+    const i = [...w.children].findIndex(o => o.dataset.v === w.dataset.v);
+    w.scrollTop = Math.max(0, i) * wheelRow(w);
+  }
+}
+function wheelSet(w, i) {
+  const opts = w.children, o = opts[Math.max(0, Math.min(opts.length - 1, i))];
+  if (!o || o.dataset.v === w.dataset.v) return;
+  for (const x of opts) x.setAttribute("aria-selected", x === o ? "true" : "false");
+  w.dataset.v = o.dataset.v;
+  readForm();
+  const c = document.getElementById("calc"); if (c) c.innerHTML = calcHtml();
+}
+function wheelGo(w, i, smooth) {
+  i = Math.max(0, Math.min(w.children.length - 1, i));
+  const top = i * wheelRow(w);
+  if (smooth && w.scrollTo) w.scrollTo({ top, behavior: "smooth" }); else w.scrollTop = top;
+  wheelSet(w, i);
+}
+function wheelIndex(w) { return [...w.children].findIndex(o => o.dataset.v === w.dataset.v); }
 function renderEntry() {
   const [posId, day] = S.editKey.split("|");
   const c = crewById(posId), x = cell(posId, day), f = S.form;
@@ -785,10 +869,7 @@ function renderEntry() {
   const state = x.kind === "air" || x.kind === "edit" ? `<div class="info"><p>This entry is already in Airtable. Changes here update that record when you push.</p></div>`
               : x.kind === "dup" ? `<div class="info"><p>Airtable now has hours for this day (${esc(x.rs.map(r => fmtRange(r.s, r.e)).join(", "))}). This draft won't be pushed. Clear it, or edit the record in Airtable.</p></div>` : "";
   return head + `
-    <div class="fields">
-      <label class="f">Start<input id="fS" type="time" value="${esc(f.s)}"></label>
-      <label class="f">End<input id="fE" type="time" value="${esc(f.e)}"></label>
-    </div>
+    <div class="wheels">${wheelHtml("fS", "Start", f.s, f.ks)}${wheelHtml("fE", "End", f.e, f.ke)}</div>
     <div class="chips">
       <button class="chip" data-act="prev"${prev ? "" : " disabled"}>Same as ${prev ? esc(fmtDay(prev.day, "tab")) : "the day before"}</button>
       <button class="chip" data-act="copy"${ranges.length ? "" : " disabled"} aria-expanded="${S.copyOpen}">Copy from someone</button>
@@ -807,8 +888,8 @@ function renderEntry() {
 }
 function readForm() {
   const g = id => document.getElementById(id);
-  if (g("fS")) S.form.s = g("fS").value;
-  if (g("fE")) S.form.e = g("fE").value;
+  if (g("fS")) S.form.s = g("fS").dataset.v || "";
+  if (g("fE")) S.form.e = g("fE").dataset.v || "";
   if (g("fN")) S.form.n = g("fN").value;
   if (g("fAll")) S.form.all = g("fAll").checked;
 }
@@ -989,6 +1070,7 @@ document.addEventListener("click", async e => {
   if (S.screen !== "entry") return;
   readForm();
   const [posId, day] = S.editKey.split("|");
+  if (act === "wpick") { const w = el.closest(".wheel"); wheelGo(w, [...w.children].indexOf(el), true); return; }
   if (act === "save") { saveEntry(); return; }
   if (act === "clear") { clearEntry(); return; }
   if (act === "otplus") S.form.c = Math.min(24, (S.form.c || 0) + 1);
@@ -1000,8 +1082,20 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("input", e => {
   if (e.target.id === "aq") { S.q = e.target.value; const el = document.getElementById("alist"); if (el) el.innerHTML = archListHtml(); return; }
-  if (S.screen !== "entry") return;
-  if (e.target.id === "fS" || e.target.id === "fE") { readForm(); const c = document.getElementById("calc"); if (c) c.innerHTML = calcHtml(); }
+});
+// t1.5: a wheel's time is whichever row has come to rest in the middle. Scroll does not bubble, so listen on the way down.
+document.addEventListener("scroll", e => {
+  const w = e.target;
+  if (!w || !w.classList || !w.classList.contains("wheel")) return;
+  wheelSet(w, Math.round(w.scrollTop / wheelRow(w)));
+}, true);
+document.addEventListener("keydown", e => {
+  const w = e.target;
+  if (!w || !w.classList || !w.classList.contains("wheel")) return;
+  const step = { ArrowUp: -1, ArrowDown: 1, PageUp: -4, PageDown: 4 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  wheelGo(w, wheelIndex(w) + step, false);
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pinInput") tryPin(); });
 window.addEventListener("popstate", e => {
