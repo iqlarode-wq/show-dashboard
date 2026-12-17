@@ -11,7 +11,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Show Hours</title>
-<!-- build: 2026-12-17 t1.5 (t1.4, and: start and end are picked on half-hour wheels that open on 8:00 AM to 6:00 PM; every day tab says how many of its crew are logged, and a strip under the tabs lists the days still missing hours) -->
+<!-- build: 2026-12-17 t1.6 (t1.5, and: a Travel day button sets 8:00 AM to 6:00 PM and writes "Travel Day" into the Airtable note; a plus at each end of the day tabs adds a day before or after the show dates) -->
+<!-- t1.5 was: (t1.4, and: start and end are picked on half-hour wheels that open on 8:00 AM to 6:00 PM; every day tab says how many of its crew are logged, and a strip under the tabs lists the days still missing hours) -->
 <style>
   /* One flat colour per screen: orange = the day, coral = one person's hours, black = review before pushing, red = overtime.
      Big light headline, small dark text, thin white hairlines, yellow pill for the one main action. */
@@ -108,6 +109,11 @@
   .chip { flex: 1 1 140px; min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1.5px solid #FFFFFF; font-size: 13px; font-weight: 500; }
   .chip:disabled { opacity: .5; cursor: default; }
   .chip.full { flex-basis: 100%; text-align: left; padding: 0 16px; }
+  /* t1.6: the Travel day chip fills in while it is on */
+  .chip[aria-pressed="true"] { background: #FFFFFF; color: var(--ink); font-weight: 700; }
+  .tab.add { min-width: 44px; justify-content: center; padding-bottom: 8px; opacity: .85; }
+  .tab.add svg { width: 14px; height: 14px; }
+  .xday { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; font-size: 13px; border-bottom: 1px solid var(--line); }
   .big { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 10px 20px 14px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .big .n { font-size: 64px; font-weight: 400; line-height: 1; letter-spacing: -2px; color: #FFFFFF; }
   .big .c { font-size: 12px; font-weight: 500; }
@@ -189,6 +195,8 @@ const OT_AFTER = 10;                            // hours before overtime starts
 const PICK_LOOKBACK = 60;                       // days a wrapped show stays in the show list
 const ARCHIVE_LOOKBACK = 730;                   // how far back "Past shows" reaches
 const ME = "Iqral";
+const TRAVEL_NOTE = "Travel Day";                // Iq, 2026-12-17: a travel day is a 10-hour day rate, 8:00 AM to 6:00 PM, and says so in Airtable's Notes
+const MAX_EXTRA = 14;                           // added days kept per show
 const DEF_START = "08:00", DEF_END = "18:00";   // Iq, 2026-12-17: a new entry opens on 8:00 AM to 6:00 PM (10 h, no overtime)
 
 const EV_FIELDS = ["Name","Timeline Start","Timeline End","Venue City","Booth Number","Travel In","Load In","Show Start","Show End","Load Out","Travel Out"];
@@ -323,12 +331,13 @@ const IC = {
 // STATE
 // ════════════════════════════════════════════════
 const S = {
-  eventId: "", ev: null, crew: [], recs: [], byKey: {}, drafts: {}, choices: {},
+  eventId: "", ev: null, crew: [], recs: [], byKey: {}, drafts: {}, choices: {}, extra: [],
   screen: "day", day: "", editKey: "", form: null, copyOpen: false,
   showStaff: false, showOff: false, showIgnored: false, otMode: "person", skip: {}, pushing: false, pushErr: "",
   backup: { ok: false, at: 0 }, loadErr: "", loaded: false, shows: null, archive: null, archErr: "", q: ""
 };
 const dkey = () => "tt_d_" + S.eventId;
+const xkey = () => "tt_x_" + S.eventId;         // t1.6: days Iq added before or after the show dates (this device)
 const ckey = () => "tt_cache_" + S.eventId;
 const chkey = () => "tt_c_" + S.eventId;
 const K = (posId, day) => posId + "|" + day;
@@ -435,6 +444,7 @@ function setChoice(posId, v) {
 function loadLocal() {
   try { S.drafts = JSON.parse(localStorage.getItem(dkey()) || "{}") || {}; } catch (e) { S.drafts = {}; }
   try { S.choices = JSON.parse(localStorage.getItem(chkey()) || "{}") || {}; } catch (e) { S.choices = {}; }
+  try { const x = JSON.parse(localStorage.getItem(xkey()) || "[]"); S.extra = Array.isArray(x) ? x.filter(d => /^\d{4}-\d\d-\d\d$/.test(d)).slice(0, MAX_EXTRA) : []; } catch (e) { S.extra = []; }
   const old = Date.now() - 45 * 86400000;      // forget cleared or pushed markers after 45 days
   for (const k of Object.keys(S.drafts)) if (S.drafts[k].del && (S.drafts[k].t || 0) < old) delete S.drafts[k];
 }
@@ -532,6 +542,14 @@ function fromRecs(k, posId, day, rs) {   // shared or multi-day records: shown, 
   return { kind: "air", editable: false, k, posId, day, s: rs[0].s, e: rs[0].e, c: rs.reduce((a, r) => a + (r.clientOt || 0), 0),
            n: rs.map(r => r.note).filter(Boolean).join("\n"), mins: rs.reduce((a, r) => a + r.mins, 0), cnt, rs };
 }
+// t1.6: Time Tracking has no type field, so a travel day is a record whose note starts with "Travel" (the team's own habit).
+function isTravel(n) { return /^\s*travel\b/i.test(n || ""); }
+function travelOn(n) { return isTravel(n) ? n : TRAVEL_NOTE + (String(n || "").trim() ? "\n" + String(n).trim() : ""); }
+function travelOff(n) { return String(n || "").replace(/^\s*travel[ \t]*day[ \t]*\n?/i, ""); }
+function isExtra(day) { return S.extra.includes(day) && !(S.ev && S.ev.start && S.ev.end && day >= S.ev.start && day <= S.ev.end); }
+function saveExtra() { try { localStorage.setItem(xkey(), JSON.stringify(S.extra)); } catch (e) {} }
+// On a day Iq added himself nobody is scheduled in Airtable, so every tracked person is listed there.
+function listed(c, day) { return onDay(c, day) || isExtra(day); }
 function liveDraftKeys() { return Object.keys(S.drafts).filter(k => !S.drafts[k].del && S.drafts[k].s && S.drafts[k].e); }
 function crewById(id) { return S.crew.find(c => c.id === id); }
 function onDay(c, day) { return !c.stints.length || c.stints.some(x => (!x.a || x.a <= day) && (!x.b || day <= x.b)); }
@@ -551,8 +569,25 @@ function dayList() {
   const ids = new Set(S.crew.map(c => c.id));
   for (const r of S.recs) if (r.posIds.some(p => ids.has(p))) set.add(r.day);
   for (const k of liveDraftKeys()) set.add(k.split("|")[1]);
+  for (const d of S.extra) set.add(d);
   if (!set.size) set.add(todayYmd());
   return [...set].sort();
+}
+// t1.6: a day before or after the show dates, for when Airtable's dates are short. Kept on this device until it holds hours.
+function addDay(d) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(d || "") || S.extra.length >= MAX_EXTRA) return;
+  if (!dayList().includes(d)) { S.extra.push(d); saveExtra(); }
+  S.day = d; history.replaceState({ screen: "day", day: d }, ""); render();
+  toast("Added " + fmtDay(d, "long") + ".");
+}
+function dropDay() {
+  const d = S.day;
+  if (!isExtra(d) || S.crew.some(c => cell(c.id, d).kind !== "none")) return;
+  S.extra = S.extra.filter(x => x !== d); saveExtra();
+  const days = dayList();
+  S.day = days.filter(x => x < d).pop() || days[0];
+  history.replaceState({ screen: "day", day: S.day }, ""); render();
+  toast("Day removed.");
 }
 function pickDay() {
   const days = dayList(), t = todayYmd();
@@ -695,9 +730,10 @@ function openArchive() {
 }
 
 function pillFor(c) {
-  if (c.kind === "draft") return `<span class="pill y">${hoursTxt(c.cnt)} · Draft</span>`;
-  if (c.kind === "edit") return `<span class="pill y">${hoursTxt(c.cnt)} · Edited</span>`;
-  if (c.kind === "air") return `<span class="pill k">${IC.check}${hoursTxt(c.cnt)} · In Airtable</span>`;
+  const tv = c.kind !== "none" && isTravel(c.n) ? "Travel · " : "";
+  if (c.kind === "draft") return `<span class="pill y">${tv}${hoursTxt(c.cnt)} · Draft</span>`;
+  if (c.kind === "edit") return `<span class="pill y">${tv}${hoursTxt(c.cnt)} · Edited</span>`;
+  if (c.kind === "air") return `<span class="pill k">${IC.check}${tv}${hoursTxt(c.cnt)} · In Airtable</span>`;
   if (c.kind === "dup") return `<span class="pill w">${IC.warn}Already in Airtable</span>`;
   return `<span class="pill w">${IC.plus}Add hours</span>`;
 }
@@ -726,7 +762,7 @@ function renderDay() {
   if (!S.loaded) return `<div class="top"><a class="back" href="?">${IC.back}<span>Shows</span></a></div><div class="none">${esc(S.loadErr || "Loading the show…")}</div>`;
   const day = S.day, days = dayList();
   const crew = S.crew.filter(c => !c.staff), staff = S.crew.filter(c => c.staff);
-  const sched = crew.filter(c => (tracked(c) && onDay(c, day)) || cell(c.id, day).kind !== "none");
+  const sched = crew.filter(c => (tracked(c) && listed(c, day)) || cell(c.id, day).kind !== "none");
   const ask = crew.filter(c => c.empty && !choiceOf(c) && !sched.includes(c));
   const ignored = crew.filter(c => c.empty && choiceOf(c) === "ignore" && !sched.includes(c));
   const off = crew.filter(c => !sched.includes(c) && !ask.includes(c) && !ignored.includes(c));
@@ -746,6 +782,10 @@ function renderDay() {
     const said = st.need ? `, ${st.done} of ${st.need} logged` : "";
     return `<button class="tab" data-act="day" data-day="${d}" aria-label="${esc(fmtDay(d, "long") + said + state)}"${d === day ? ' aria-current="true"' : ""}><span>${esc(fmtDay(d, "tab"))}${mark}</span>${meter}<i></i></button>`;
   }).join("");
+  const room = S.extra.length < MAX_EXTRA;
+  const addTab = (dir, d) => room ? `<button class="tab add" data-act="addday" data-day="${d}" aria-label="Add ${esc(fmtDay(d, "long"))}, the day ${dir < 0 ? "before" : "after"}">${IC.plus}<i></i></button>` : "";
+  const dayCells = S.crew.map(c => cell(c.id, day)).filter(x => x.kind !== "none").length;
+  const xHtml = isExtra(day) ? `<div class="xday"><span>Added day. Not in Airtable's show dates.</span>${dayCells ? "" : `<button class="txtbtn" data-act="dropday">Remove day</button>`}</div>` : "";
   const dueDays = days.filter(d => { const st = dayStatus(d); return st.due && st.need; });
   const gapDays = dueDays.filter(d => dayStatus(d).left);
   const allIn = days.every(d => d <= todayYmd());
@@ -759,7 +799,8 @@ function renderDay() {
   const offRows = S.showOff ? off.map(c => crewRow(c, day)).join("") : "";
   return `<div class="top"><a class="back" href="?">${IC.back}<span>${esc(S.ev.short)}</span></a><span class="stat" id="stat">${esc(statTxt())}</span></div>
     <div class="head"><h1${dayTitle(day).length > 9 ? ' class="sm"' : ""}>${esc(dayTitle(day))}</h1><div class="sub">${esc(dayLabel(day) ? fmtDay(day, "long") : dayDate(day).toLocaleDateString("en-US", { month: "long", day: "numeric" }))} · ${logged} of ${sched.length} logged</div></div>
-    <div class="tabs" role="group" aria-label="Day">${tabs}</div>
+    <div class="tabs" role="group" aria-label="Day">${addTab(-1, addDays(days[0], -1))}${tabs}${addTab(1, addDays(days[days.length - 1], 1))}</div>
+    ${xHtml}
     ${gapsHtml}
     <button class="linkrow" data-act="ot"><span>Overtime this show: ${o.ot} h${o.unbilled ? `, ${o.unbilled} not billed` : ""}</span>${IC.arrow}</button>
     ${S.loadErr ? `<div class="info">${esc(S.loadErr)}</div>` : ""}
@@ -805,7 +846,7 @@ function sameDayRanges(posId, day) {
   return [...m.values()];
 }
 function emptyToday(posId, day) {
-  return S.crew.filter(c => !c.staff && tracked(c) && c.id !== posId && onDay(c, day) && cell(c.id, day).kind === "none");
+  return S.crew.filter(c => !c.staff && tracked(c) && c.id !== posId && listed(c, day) && cell(c.id, day).kind === "none");
 }
 function entryCalc() {
   const f = S.form, ok = !!(f.s && f.e);
@@ -815,7 +856,7 @@ function entryCalc() {
 function calcHtml() {
   const x = entryCalc();
   if (!x.ok) return `<div><div class="n">–</div><div class="c">set a start and an end</div></div>`;
-  return `<div><div class="n">${fmtH(x.cnt.h)} h</div><div class="c">${x.over ? "ends the next day" : x.cnt.ot ? "rounded up past 10 h" : "time worked"}</div></div>
+  return `<div><div class="n">${fmtH(x.cnt.h)} h</div><div class="c">${x.over ? "ends the next day" : x.cnt.ot ? "rounded up past 10 h" : isTravel(S.form.n) ? "travel day rate" : "time worked"}</div></div>
     <div class="r">${x.cnt.ot ? `<span class="pill y lg">${x.cnt.ot} h overtime</span><span class="c">anything past ${OT_AFTER} h</span>` : `<span class="c">no overtime</span>`}</div>`;
 }
 // ── Time wheels (t1.5): every half hour of the day, plus any odd time the entry already holds ──
@@ -872,6 +913,7 @@ function renderEntry() {
     <div class="wheels">${wheelHtml("fS", "Start", f.s, f.ks)}${wheelHtml("fE", "End", f.e, f.ke)}</div>
     <div class="chips">
       <button class="chip" data-act="prev"${prev ? "" : " disabled"}>Same as ${prev ? esc(fmtDay(prev.day, "tab")) : "the day before"}</button>
+      <button class="chip" data-act="travel" aria-pressed="${isTravel(f.n)}">Travel day</button>
       <button class="chip" data-act="copy"${ranges.length ? "" : " disabled"} aria-expanded="${S.copyOpen}">Copy from someone</button>
       ${copyList}
     </div>
@@ -879,7 +921,7 @@ function renderEntry() {
     <div class="step"><div><div class="l1" id="otL">Overtime the client pays</div><div class="l2">whole hours</div></div>
       <div class="ctl" role="group" aria-labelledby="otL"><button data-act="otminus" aria-label="One hour less">${IC.minusL}</button><output id="fC">${f.c}</output><button data-act="otplus" aria-label="One hour more">${IC.plusL}</button></div></div>
     <div class="notew"><label class="f">Note<textarea id="fN" rows="3" placeholder="REASON FOR OT: ">${esc(f.n)}</textarea></label></div>
-    ${empties.length && x.kind !== "air" && x.kind !== "edit" ? `<label class="chk"><input id="fAll" type="checkbox"${f.all ? " checked" : ""}><span>Use these times for the ${empties.length} ${empties.length > 1 ? "people" : "person"} with no hours this day</span></label>` : ""}
+    ${empties.length && x.kind !== "air" && x.kind !== "edit" ? `<label class="chk"><input id="fAll" type="checkbox"${f.all ? " checked" : ""}><span>${isTravel(f.n) ? "Make it a travel day for" : "Use these times for"} the ${empties.length} ${empties.length > 1 ? "people" : "person"} with no hours this day</span></label>` : ""}
     ${state}
     <div class="bar col">
       <button class="cta wide" data-act="save">Save draft ${IC.arrow}</button>
@@ -902,7 +944,7 @@ function saveEntry() {
   if (x.kind === "air" || x.kind === "edit") entry.rec = x.r.id;
   setDraft(S.editKey, entry);
   let extra = 0;
-  if (f.all && !entry.rec) for (const c of emptyToday(posId, day)) { setDraft(K(c.id, day), { s: f.s, e: f.e, c: 0, n: "" }); extra++; }
+  if (f.all && !entry.rec) for (const c of emptyToday(posId, day)) { setDraft(K(c.id, day), { s: f.s, e: f.e, c: 0, n: isTravel(entry.n) ? TRAVEL_NOTE : "" }); extra++; }
   history.back();
   toast(extra ? `Draft saved for ${extra + 1} people.` : "Draft saved.");
 }
@@ -1055,6 +1097,8 @@ document.addEventListener("click", async e => {
   if (act === "tick") { if (el.checked) delete S.skip[el.dataset.k]; else S.skip[el.dataset.k] = 1; render(); return; }
   if (act === "pin") { tryPin(); return; }
   if (act === "archive") { openArchive(); return; }
+  if (act === "addday") { addDay(el.dataset.day); return; }
+  if (act === "dropday") { dropDay(); return; }
   if (act === "day") { S.day = el.dataset.day; history.replaceState({ screen: "day", day: S.day }, ""); render(); return; }
   if (act === "staff") { S.showStaff = !S.showStaff; render(); return; }
   if (act === "off") { S.showOff = !S.showOff; render(); return; }
@@ -1076,11 +1120,20 @@ document.addEventListener("click", async e => {
   if (act === "otplus") S.form.c = Math.min(24, (S.form.c || 0) + 1);
   if (act === "otminus") S.form.c = Math.max(0, (S.form.c || 0) - 1);
   if (act === "prev") { const p = prevEntry(posId, day); if (p) { S.form.s = p.s; S.form.e = p.e; } }
+  if (act === "travel") {
+    if (isTravel(S.form.n)) S.form.n = travelOff(S.form.n);
+    else { S.form.s = DEF_START; S.form.e = DEF_END; S.form.c = 0; S.form.n = travelOn(S.form.n); }
+  }
   if (act === "copy") S.copyOpen = !S.copyOpen;
   if (act === "usecopy") { const r = sameDayRanges(posId, day)[+el.dataset.i]; if (r) { S.form.s = r.s; S.form.e = r.e; } S.copyOpen = false; }
   render();
 });
 document.addEventListener("input", e => {
+  if (e.target.id === "fN") {   // t1.6: typing or deleting "Travel" in the note turns the chip on or off
+    const b = document.querySelector('[data-act="travel"]'), on = isTravel(e.target.value);
+    if (b && b.getAttribute("aria-pressed") !== String(on)) { b.setAttribute("aria-pressed", on); S.form.n = e.target.value; const c = document.getElementById("calc"); if (c) c.innerHTML = calcHtml(); }
+    return;
+  }
   if (e.target.id === "aq") { S.q = e.target.value; const el = document.getElementById("alist"); if (el) el.innerHTML = archListHtml(); return; }
 });
 // t1.5: a wheel's time is whichever row has come to rest in the middle. Scroll does not bubble, so listen on the way down.
