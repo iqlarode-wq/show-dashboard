@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-05 p3.9 (pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
+<!-- build: 2026-12-17 p4.0 (a bare /pull, the dashboard's own Pull link, opens My shows and no longer the show last looked at; a show's Orders screen lists that show's orders only, no "Other recent orders" from other shows, and keeps ?show= in its address so a reload stays on that show. Before that: p3.9: pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -656,7 +656,9 @@ function setOrder(order, keep) {
 // ── p2.6: the picked set. Tick orders on the Orders screen, then move between them: swipe, tap a number, or the arrow keys. ──
 // The address always names the order on screen (/pull?order=N) and is bare on Orders, so reload and Back land where you were.
 const NO_ORDER = { pick: 1, gate: 1, ended: 1, boot: 1, watch: 1, shows: 1, signout: 1, pms: 1 };
-function urlOf() { return location.pathname + (S.order && !NO_ORDER[S.screen] ? "?order=" + S.order : ""); }
+// p4.0: Orders for a show carries ?show=<an order on it>, so a reload or a saved address opens that show again now that a bare /pull is My shows.
+function showKey() { return S.crew ? "" : S.showWait || (S.deal && ORDER_RE.test(S.deal.order) ? S.deal.order : ""); }
+function urlOf() { return location.pathname + (S.order && !NO_ORDER[S.screen] ? "?order=" + S.order : S.screen === "pick" && showKey() ? "?show=" + showKey() : ""); }
 function saveSet(a) { S.set = [...new Set(a)].filter(o => ORDER_RE.test(o)).sort((x, y) => Number(x) - Number(y)); store.set("pull_set", { orders: S.set, at: Date.now() }); }
 const setActive = () => S.set.length > 1 && S.set.includes(S.order) && (!S.crew || !!(S.crewInfo && S.set.every(o => S.crewInfo.orders.includes(o))));
 let slideT = 0;
@@ -1010,7 +1012,8 @@ function renderPick() {
   }
   // p3.2: while a show is being read for the first time on this phone: say how long it takes, offer the one order known to be on it,
   // and show no other show's orders (the recording: "Recent: 373978", another show's order, sat under this show's name).
-  const recent = S.showWait ? [] : rec.filter(r => !shown.has(r.order));
+  // p4.0 (Iq, 2026-12-17): opened through a show, Orders lists that show's orders only. Recent orders appear only when no show is on screen.
+  const recent = S.showWait || all.length ? [] : rec.filter(r => !shown.has(r.order));
   // p3.4: for the first half second only the line under "Orders" says it is reading. The worker's saved copy usually arrives inside
   // that time (live: 0.36 s), and the full waiting screen used to flash for a moment before the list replaced it.
   const quiet = !!S.showWait && !S.waitFull;
@@ -1880,6 +1883,7 @@ window.addEventListener("popstate", e => {
   if (st.order && ORDER_RE.test(st.order) && st.order !== S.order && !NO_ORDER[st.screen]) { setOrder(st.order, true); moved = true; }
   if (!moved || S.model) S.screen = st.screen;
   if (st.itemKey) S.itemKey = st.itemKey;
+  if (S.screen === "pick") { try { history.replaceState(st, "", urlOf()); } catch (x) {} }     // p4.0: Back onto Orders: the address names the show now on screen
   render();
   window.scrollTo(0, S.scroll[S.screen] || 0);
   if (moved) load(false); else if (onOrders()) checkAll();
@@ -1922,10 +1926,11 @@ async function boot() {
   if (ORDER_RE.test(fromUrl)) { openOrder(fromUrl); return; }                 // an address that names an order opens it (reload, a saved link)
   // p2.6: everything else opens on Orders. /pull?show=N is the dashboard's link for one show (N is any order on it);
   // a bare /pull is the show last looked at. The saved list shows at once and is read again straight away.
-  const show = ((params && params.get("show")) || "").trim(), last = store.raw("pull_order");
-  const key = ORDER_RE.test(show) ? show : ORDER_RE.test(last) ? last : (S.deal && ORDER_RE.test(S.deal.order) ? S.deal.order : "");
+  // p4.0 (Iq, 2026-12-17): a bare /pull (the dashboard's Pull link) is My shows, every time; only ?show= opens one show.
+  const show = ((params && params.get("show")) || "").trim();
+  const key = ORDER_RE.test(show) ? show : "";
   { const k = mineKept(); if (k) { S.mine = k.body; S.mineAt = 0; } }                    // p3.7: on screen at once; read again below
-  if (!key) {                                                 // p3.7: nothing to open: his shows, from RentalWorks
+  if (!key && !S.mineNone) {                                  // p3.7: nothing to open: his shows, from RentalWorks
     S.screen = "shows"; try { history.replaceState({ screen: "shows" }, ""); } catch (e) {}
     render(); loadMine(); return;
   }
