@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-18 r24 (r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
+<!-- build: 2026-12-18 r25 (r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -580,6 +580,43 @@
     .tl .trk .tick { top: 18px; }
     .tl .trk .now { top: 0; bottom: 0; }
   }
+
+  /* ════════ r25: Time off (2026-12-18) ════════ */
+  .to-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+  .to-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+  .to-form input { background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 0 12px; min-height: 44px; font: inherit; font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; color-scheme: dark; max-width: 100%; }
+  .to-form input:focus { outline: none; border-color: var(--accent); }
+  .to-form .to-n { flex: 1 1 200px; min-width: 0; } .to-form .to-n input { width: 100%; }
+  .to-chk { margin-top: 12px; }
+  .to-when { font-weight: 600; margin-bottom: 2px; }
+  .to-hit { padding: 8px 0; border-top: 1px solid var(--line); margin-top: 6px; }
+  .to-hit[data-go] { cursor: pointer; } .to-hit[data-go]:hover b { color: var(--accent); }
+  .to-hit b { font-weight: 600; margin-right: 6px; }
+  .to-chk .d, .to-row .d, .to-msg { color: var(--dim); font-size: 13px; margin-top: 4px; }
+  .to-chk .d.warm { color: var(--amber); }
+  .to-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  .to-act .btn { text-decoration: none; } .to-act .btn:disabled { opacity: .4; cursor: default; }
+  .to-sub { margin: 24px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+  .to-row { padding: 12px 0; border-top: 1px solid var(--line); }
+  .to-row .h { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+  .to-row .h .d { margin-top: 0; }
+  .to-row .when { font-weight: 600; }
+  .to-row .to-how { max-width: 66ch; }
+  .to-st { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; letter-spacing: .04em; white-space: nowrap; }
+  .to-st.ap { color: var(--green); background: var(--green-t); }
+  .to-st.rq { color: var(--amber); background: var(--amber-t); }
+  .to-st.dr { color: var(--dim); background: var(--dim-t); }
+  .tl.yr { grid-template-columns: 84px minmax(0,1fr); min-width: 560px; }
+  .tl.yr .trk { background-image: none; border-bottom: 1px solid var(--line); }
+  .tl.yr .mo { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  .tl.yr .bar { min-width: 4px; }
+  body.wide .tl.yr { grid-template-columns: 84px minmax(0,1fr); }
+  body.wide .tl.yr .ax span:nth-child(even) { display: block; }   /* the r24 rule drops every other week label; all 12 months fit */
+  .tl.yr .ax span.y { color: var(--text); font-weight: 600; }
+  .bar.away.ap { background: rgba(184,166,242,.75); }
+  .bar.away.dr { background: none; box-shadow: none; border: 1px dashed var(--dim); }
+  .tlkey .k-ap { background: rgba(184,166,242,.75); } .tlkey .k-rq { background: repeating-linear-gradient(135deg, rgba(184,166,242,.5) 0 3px, rgba(184,166,242,.12) 3px 6px); box-shadow: inset 0 0 0 1px rgba(184,166,242,.6); }
+  .tlkey .k-dr { border: 1px dashed var(--dim); box-sizing: border-box; } .tlkey .k-y { background: var(--text); }
 
   /* ════════ r24: the laptop layout (2026-12-18) ════════
      From 1100 px wide the script sets body.wide (one matchMedia, WIDE in the script) and writes the wide markup: sections in
@@ -1237,7 +1274,7 @@ try { _ui = JSON.parse(localStorage.getItem("ui_open") || "{}") || {}; } catch (
 // apart from the phone's choices (keys "w.<id>"), so neither layout inherits the other's folds.
 const WIDE_MQ = window.matchMedia("(min-width: 1100px)");
 let WIDE = WIDE_MQ.matches;
-const WIDE_OPEN = ["home.prog", "home.watch", "home.agenda", "home.timeline",
+const WIDE_OPEN = ["home.prog", "home.watch", "home.agenda", "home.timeline", "home.timeoff",
   "show.watch", "show.ready", "show.infodoc", "show.crew", "show.tasks", "show.mail", "show.mtg", "show.files", "show.pm"];
 const uiKey = id => (WIDE && /^(home|show)\./.test(id) ? "w." : "") + id;
 function applyWide() {
@@ -1625,13 +1662,14 @@ const RADAR_EVENT_FIELDS = ["Event Type","LoadIn Check","LoadOut Check","ShipDat
   "RWSynced LoadInDate","RWSynced LoadOutDate","RWSynced ShipDate","RWSynced Status",
   "Drawing Needed","Drawing Status","loadCalcsNeeded","Rigging Needed","Infodoc Email Sent"];
 const XPOS_FIELDS = ["Name (from Crew)","Status","Timeline Start","Timeline End","Name (from Event)","Event Type (from Event)","id (from Event)"];
+const MINE_FIELDS = XPOS_FIELDS.concat(["Timeoff Status","Staff position Description"]);   // r25
 const TASK_META_FIELDS = ["Name","Due Date","Due Status","Task Status","id (from Events)","Catagory (from Task Templates)"];
 const TASK_FULL_FIELDS = TASK_META_FIELDS.concat(["Display Order (from Task Templates)"]);
 const TASK_CATS = { rechEuafECj32ks0I: "Pre-show", recU899JCkjcTgPbc: "During show", rec0d87nt85oP25AL: "Post-show" };
 const TASK_CAT_ORDER = ["rechEuafECj32ks0I", "recU899JCkjcTgPbc", "rec0d87nt85oP25AL"];
 const TASK_STATUSES = ["Not Started", "In Process", "Done", "Not Needed"];
 
-let RADAR = { t: 0, loading: false, errs: [], extra: {}, tasks: [], xpos: [], analyst: [], catches: [] };
+let RADAR = { t: 0, loading: false, errs: [], extra: {}, tasks: [], xpos: [], mine: [], analyst: [], catches: [] };   // r25: mine = every crew line under my name from today on
 // ── What Iq has done about each catch ──
 // FLAGS[key] = { st: "resolved" | "snoozed" | "progress" | "open", t, until?, notes?: [{ t, text, at }] }
 //   resolved  hidden until the facts change (the key changes, so the catch comes back as new)
@@ -1669,7 +1707,7 @@ const isProg = c => stOf(c) === "progress";
 const isOpenC = c => stOf(c) === "open";
 const openCatches = () => RADAR.catches.filter(c => !isAcked(c));
 const catchesFor = id => RADAR.catches.filter(c => c.showId === id);
-const flagEditing = () => !!document.querySelector(".fa textarea");
+const flagEditing = () => !!document.querySelector(".fa textarea") || toEditing();   // r25: or the Time off form has the cursor
 
 // ── To-dos from the Granola notes (r12) ──
 // Every action item in a meeting note is a checkable line. Done state lives in FLAGS under a
@@ -1734,7 +1772,7 @@ function setFlag(key, st, extra) {
   FLAGS[key] = e;
   // forget choices about catches that stopped existing a month ago (keeps the store small)
   const live = new Set(RADAR.catches.map(c => c.key));
-  if (RADAR.t && !RADAR.loading) Object.keys(FLAGS).forEach(k => { if (!k.startsWith("todo|") && !live.has(k) && Date.now() - (FLAGS[k].t || 0) > 30 * 86400000) delete FLAGS[k]; });
+  if (RADAR.t && !RADAR.loading) Object.keys(FLAGS).forEach(k => { if (!k.startsWith("todo|") && !(k.startsWith("to|") && FLAGS[k].st !== "resolved") && !live.has(k) && Date.now() - (FLAGS[k].t || 0) > 30 * 86400000) delete FLAGS[k]; });
   persistFlags();
   pushFlags({ [key]: e });
 }
@@ -1820,7 +1858,7 @@ async function retryNote(key, t) {
 }
 function saveRadarCache() {
   try {
-    localStorage.setItem("dash_radar", JSON.stringify({ t: RADAR.t, extra: RADAR.extra, tasks: RADAR.tasks, xpos: RADAR.xpos, analyst: RADAR.analyst }));
+    localStorage.setItem("dash_radar", JSON.stringify({ t: RADAR.t, extra: RADAR.extra, tasks: RADAR.tasks, xpos: RADAR.xpos, mine: RADAR.mine, analyst: RADAR.analyst }));
   } catch (e) {}
 }
 
@@ -1882,6 +1920,21 @@ async function loadRadar(events, positions) {
     } else RADAR.xpos = [];
   }
 
+  // r25: every crew line under my name from today on, shows and time off alike. Read by name, so it does not
+  // depend on which shows are on this page. Feeds the Time off row and the away bars.
+  jobs.push(guard("your crew lines and time off", api(POS_TBL, {
+    filterByFormula: `AND(IS_AFTER({Timeline End},DATEADD(TODAY(),-1,'days')),FIND('${ME}',{Name (from Crew)}&''))`,
+    "fields[]": MINE_FIELDS, pageSize: 100
+  }).then(recs => {
+    RADAR.mine = recs.map(r => {
+      const f = r.fields;
+      return { id: r.id, name: first(f["Name (from Crew)"]) || "", status: String(f["Status"] || "").trim(),
+        timeoff: String(first(f["Timeoff Status"]) || "").trim(), note: String(first(f["Staff position Description"]) || "").trim(),
+        a: first(f["Timeline Start"]) || "", b: first(f["Timeline End"]) || "",
+        ev: String(first(f["Name (from Event)"]) || "").trim(), type: first(f["Event Type (from Event)"]) || "", eid: first(f["id (from Event)"]) || "" };
+    }).filter(x => x.name.includes(ME) && x.a && x.b);
+  })));
+
   // Analyst catches (judgement calls a scheduled Claude run writes to worker KV). Optional layer — silent if absent.
   jobs.push(fetch(`${WORKER}/radar?key=${encodeURIComponent(pin())}`)
     .then(r => r.ok ? r.json() : null)
@@ -1894,6 +1947,7 @@ async function loadRadar(events, positions) {
   RADAR.loading = false; RADAR.errs = errs; RADAR.t = Date.now();
   saveRadarCache();
   computeRadar();
+  if (!errs.includes("your crew lines and time off")) reconcileTimeOff();   // r25
   refreshRadarViews();
 }
 
@@ -1921,14 +1975,15 @@ function refreshShowRadar(s) {
 // Everywhere I'm booked or blocked out, from EventPositions (falls back to this page's shows until that loads).
 function myWhere() {
   const out = [];
-  const mine = RADAR.xpos.filter(x => x.name.includes(ME) && !isRemoteMe(x.eid, x.name) && !/cancel/i.test(x.type) && !/^(empty|not confirmed)$/i.test(x.status));
+  const isOff = x => x.eid === TIMEOFF_EVENT;   // r25: a line on the time off event is time away whatever its status
+  const mine = RADAR.xpos.filter(x => x.name.includes(ME) && !isRemoteMe(x.eid, x.name) && !/cancel/i.test(x.type) && (isOff(x) || !/^(empty|not confirmed)$/i.test(x.status)));
   if (mine.length) {
     mine.forEach(x => {
       const A = parseDate(x.a), B = parseDate(x.b);
       if (!A || !B) return;
       const sh = SHOWS.find(s => s.id === x.eid);
-      const away = /away/i.test(x.status);
-      out.push({ A, B, away, tentative: /pencil/i.test(x.status), eid: x.eid,
+      const away = /away/i.test(x.status) || isOff(x);
+      out.push({ A, B, away, tentative: !away && /pencil/i.test(x.status), eid: x.eid,
         label: away ? "Away" : (sh ? (sh.city || shortTitle(sh.title)) : shortTitle(x.ev)) });
     });
   } else {
@@ -1936,7 +1991,297 @@ function myWhere() {
       if (sn.a && sn.b) out.push({ A: sn.a, B: sn.b, away: false, tentative: false, eid: s.id, label: s.city || shortTitle(s.title) });
     })));
   }
+  // r25: my own time off lines, read by name, so they count even when I am on no crew list
+  RADAR.mine.filter(isTimeOffLine).forEach(x => {
+    const A = parseDate(x.a), B = parseDate(x.b);
+    if (A && B && !out.some(w => w.away && sameDay(w.A, A) && sameDay(w.B, B))) out.push({ A, B, away: true, tentative: false, eid: x.eid, label: "Away" });
+  });
   return out.sort((a, b) => a.A - b.A);
+}
+
+// ════════════════════════════════════════════════
+// r25: TIME OFF
+// My requests on the time off event, a check of any dates against my shows, drafts, and the next 12 months.
+// The page only READS Airtable here. Its key cannot create crew lines (tested 2026-12-18: 403 on EventPositions),
+// so "Send request" opens Airtable's own screen and the new line shows here on the next load.
+// Drafts ride the FLAGS store (keys "to|<id>") so phone and laptop agree. The worker's /flags route only takes
+// four states, so: "open" = draft, "progress" = sent to Airtable's screen, "resolved" = removed or now in Airtable.
+// ════════════════════════════════════════════════
+const TIMEOFF_EVENT = "recUfyl9R9oG2KD22";          // "Request for time off - PM STAFF"
+// Trial values (Iq, 2026-12-18): may change with Kathryn's feedback. Fallback if Requested can't be used: Status "Pencilled".
+const TIMEOFF_STATUS = "Away";
+const TIMEOFF_REQUESTED = "Requested";
+const TIMEOFF_APPROVED = "Approved";
+// Airtable's own screen for the time off event (Operations > List, detail open on the event; Crew tab). Iq's link, 2026-12-18.
+const TIMEOFF_URL = "https://airtable.com/appcbc1CDJKyKb8db/pagAGya5TOjEJFPK6?Gqj8U=sfs71EC9IQaQJ5fAy&detail=eyJwYWdlSWQiOiJwYWdTdUVRQllTdXd1azhBeCIsInJvd0lkIjoicmVjVWZ5bDlSOW9HMktEMjIiLCJzaG93Q29tbWVudHMiOmZhbHNlLCJxdWVyeU9yaWdpbkhpbnQiOnsidHlwZSI6InBhZ2VFbGVtZW50IiwiZWxlbWVudElkIjoicGVsWWdsa2ZSMUdqV0JvZUEiLCJxdWVyeUNvbnRhaW5lcklkIjoicGVsTUw2MjltNjlSR3FqOFUiLCJzYXZlZEZpbHRlclNldElkIjoic2ZzNzFFQzlJUWFRSjVmQXkifX0";
+
+function toDay(d) { return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime() : null; }
+// Inclusive overlap of two day ranges. Returns { a, b } (Dates) or null.
+function dayOverlap(a1, b1, a2, b2) {
+  const A1 = toDay(a1), B1 = toDay(b1 || a1), A2 = toDay(a2), B2 = toDay(b2 || a2);
+  if (A1 == null || A2 == null) return null;
+  const lo = Math.max(A1, A2), hi = Math.min(B1, B2);
+  return lo <= hi ? { a: new Date(lo), b: new Date(hi) } : null;
+}
+
+// Every show that a time off range A..B lands on.
+// Travel show (my name on a crew line, not remote): compares my crew dates. An Empty or Pencilled line still counts, marked tentative.
+// Remote show: compares Booth Ship, Load In, the show days and Load Out.
+function timeOffClashes(A, B, shows, me, today) {
+  const out = [];
+  const t = toDay(today || new Date());
+  (shows || []).forEach(s => {
+    if (!s || s.id === TIMEOFF_EVENT) return;
+    if (s.tlEnd && toDay(s.tlEnd) < t) return;
+    const mine = (s.crew || []).filter(c => c.name && c.name.includes(me) && !c.remoteMe && !/^away$/i.test(c.status || ""));
+    if (mine.length) {
+      const hits = [];
+      mine.forEach(c => (c.stints || []).forEach(sn => {
+        const o = dayOverlap(A, B, sn.a, sn.b);
+        if (o) hits.push({ what: "Your crew dates", a: sn.a, b: sn.b || sn.a, over: o, status: c.status || "" });
+      }));
+      if (hits.length) out.push({ showId: s.id, title: s.title, mode: "Travel",
+        tentative: hits.every(h => !/^confirmed$/i.test(h.status)), hits });
+      return;
+    }
+    const d = s.dates || {};
+    const hits = [];
+    const one = (label, x) => { const o = dayOverlap(A, B, x, x); if (o) hits.push({ what: label, a: x, b: x, over: o, status: "" }); };
+    one("Booth ship", d["Booth Ship"]);
+    one("Load-in", d["Load In"]);
+    if (d["Show Start"]) {
+      const o = dayOverlap(A, B, d["Show Start"], d["Show End"] || d["Show Start"]);
+      if (o) hits.push({ what: "Show days", a: d["Show Start"], b: d["Show End"] || d["Show Start"], over: o, status: "" });
+    }
+    one("Load-out", d["Load Out"]);
+    if (hits.length) out.push({ showId: s.id, title: s.title, mode: "Remote", tentative: false, hits });
+  });
+  return out.sort((x, y) => toDay(x.hits[0].a) - toDay(y.hits[0].a));
+}
+
+// My time off lines, from EventPositions rows already shaped as { id, name, status, timeoff, a, b, note } (a/b Dates).
+// state = the line's Timeoff Status if it has one, else its Status. Earliest first.
+function timeOffRequests(rows, me) {
+  return (rows || []).filter(r => r.name && r.name.includes(me) && r.a)
+    .map(r => {
+      const tf = String(r.timeoff || "").trim(), st = String(r.status || "").trim();
+      return { id: r.id, A: r.a, B: r.b || r.a, note: r.note || "",
+        approved: tf.toLowerCase() === TIMEOFF_APPROVED.toLowerCase(),
+        state: tf || (/^away$/i.test(st) ? "Away" : (st || "No status")) };
+    })
+    .sort((x, y) => x.A - y.A);
+}
+
+const isTimeOffLine = x => x.eid === TIMEOFF_EVENT || /^away$/i.test(x.status);
+const fmtRangeY = (a, b) => fmtRange(a, b) + ", " + (b || a).getFullYear();
+const toPending = (A, B) => RADAR.mine.some(x => isTimeOffLine(x) && x.timeoff && x.timeoff.toLowerCase() !== TIMEOFF_APPROVED.toLowerCase()
+  && sameDay(parseDate(x.a), A) && sameDay(parseDate(x.b), B));
+
+let TO_FORM = { a: "", b: "", note: "", key: "" };   // what is typed in the form; survives a repaint
+let toMsg = "";
+const toEditing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest(".to-form")); };
+const toFormOk = () => { const A = parseDate(TO_FORM.a), B = parseDate(TO_FORM.b || TO_FORM.a); return !!(A && B && B >= A); };
+
+// My time off in Airtable from today on: lines on the time off event, and older-style Away lines with no event.
+function myTimeOff() {
+  const t = today0();
+  return timeOffRequests(RADAR.mine.filter(isTimeOffLine).map(x => ({ id: x.id, name: x.name, status: x.status, timeoff: x.timeoff,
+    a: parseDate(x.a), b: parseDate(x.b), note: x.note })), ME).filter(r => r.B >= t);
+}
+function toDrafts() {
+  const t = today0();
+  return Object.keys(FLAGS).filter(k => k.startsWith("to|") && FLAGS[k].st !== "resolved" && FLAGS[k].a)
+    .map(k => { const f = FLAGS[k]; return { key: k, A: parseDate(f.a), B: parseDate(f.b || f.a), note: f.note || "", sent: f.st === "progress", t: f.t || 0 }; })
+    .filter(d => d.A && d.B && d.B >= t).sort((x, y) => x.A - y.A);
+}
+// What a range lands on: the shows on this page, plus any other crew line under my name that is not on this page.
+function toClashes(A, B) {
+  const out = timeOffClashes(A, B, SHOWS, ME, today0());
+  const known = new Set(SHOWS.map(s => s.id));
+  RADAR.mine.filter(x => x.eid && !known.has(x.eid) && !isTimeOffLine(x) && !/cancel/i.test(x.type) && !isRemoteMe(x.eid, x.name)).forEach(x => {
+    const a = parseDate(x.a), b = parseDate(x.b), o = dayOverlap(A, B, a, b);
+    if (o) out.push({ showId: null, title: x.ev || "Another booking", mode: "Travel", tentative: !/^confirmed$/i.test(x.status),
+      hits: [{ what: "Your crew dates", a, b, over: o, status: x.status }] });
+  });
+  return out.sort((x, y) => toDay(x.hits[0].a) - toDay(y.hits[0].a));
+}
+function toOverlapDays(c) {
+  const days = new Set();
+  c.hits.forEach(h => { const d0 = Math.round(toDay(h.over.a) / 86400000), n = dd(h.over.b, h.over.a); for (let i = 0; i <= n; i++) days.add(d0 + i); });
+  return days.size;
+}
+function toHitsHtml(list) {
+  return list.map(c => {
+    const n = toOverlapDays(c), travel = c.mode === "Travel";
+    const what = c.hits.map(h => `${esc(h.what)} ${esc(fmtRange(h.a, h.b))}${h.status ? " (" + esc(h.status) + ")" : ""}`).join(" · ");
+    const go = c.showId ? ` data-go="${c.showId}" tabindex="0" role="link" aria-label="Open ${esc(c.title)}"` : "";
+    return `<div class="to-hit"${go}><b>${esc(shortTitle(c.title))}</b> <span class="tag ${travel ? "travel" : "remote"}">${travel ? "TRAVEL" : "REMOTE"}</span>
+      <div class="d">${what} · ${n} day${n === 1 ? "" : "s"} overlap${travel && c.tentative ? " · your line is not confirmed yet" : ""}</div></div>`;
+  }).join("");
+}
+function toScopeHtml() {
+  const n = SHOWS.filter(s => !s.tlEnd || s.tlEnd >= today0()).length;
+  const lines = RADAR.mine.filter(x => !isTimeOffLine(x)).length;
+  if (RADAR.errs.includes("your crew lines and time off")) return `<div class="d warm">Your crew lines could not be read this time, so this used the ${n} show${n === 1 ? "" : "s"} on this page only. Refresh to retry.</div>`;
+  if (!RADAR.t) return `<div class="d">Still loading your crew lines. This used the shows on this page so far.</div>`;
+  return `<div class="d">Checked against ${n} show${n === 1 ? "" : "s"} on this page and ${lines} crew line${lines === 1 ? "" : "s"} under your name in Airtable.</div>`;
+}
+function toCheckHtml() {
+  const A = parseDate(TO_FORM.a), B = parseDate(TO_FORM.b || TO_FORM.a);
+  if (!A) return `<div class="none">Pick the dates to see which shows they land on.</div>`;
+  if (B < A) return `<div class="warm">The end date is before the start date.</div>`;
+  const hits = toClashes(A, B), n = dd(B, A) + 1;
+  const dup = myTimeOff().filter(r => dayOverlap(A, B, r.A, r.B));
+  return `<div class="to-when">${esc(fmtRangeY(A, B))} · ${n} day${n === 1 ? "" : "s"}${B < today0() ? ` · <span class="warm">in the past</span>` : ""}</div>`
+    + (hits.length ? `<div class="warm">Lands on ${hits.length} show${hits.length === 1 ? "" : "s"}:</div>${toHitsHtml(hits)}`
+                   : `<div class="good">Clear. Nothing of yours lands on these dates.</div>`)
+    + (dup.length ? `<div class="d">Already in Airtable as time off: ${dup.map(r => esc(fmtRangeY(r.A, r.B)) + " (" + esc(r.state) + ")").join(", ")}.</div>` : "")
+    + toScopeHtml();
+}
+const toHowHtml = (A, B) => `In Airtable, on the time off event's Crew tab, add yourself for <b>${esc(fmtRangeY(A, B))}</b>, Status ${esc(TIMEOFF_STATUS)}, Timeoff Status ${esc(TIMEOFF_REQUESTED)} if that screen shows it. It appears here the next time this page loads.`;
+
+// The next 12 months on one line: time off over what I travel to and what I watch remotely.
+function toStripHtml(reqs, drafts) {
+  const t = today0();
+  const start = new Date(t.getFullYear(), t.getMonth(), 1, 12);
+  const end = new Date(t.getFullYear(), t.getMonth() + 12, 0, 12);
+  const span = dd(end, start) + 1;
+  const lim = v => Math.max(0, Math.min(100, v));
+  const bar = (cls, a, b, tip, go) => {
+    const l = lim(dd(a, start) / span * 100), r = lim((dd(b, start) + 1) / span * 100);
+    return r > l ? `<div class="bar ${cls}" style="left:${l.toFixed(3)}%;width:${(r - l).toFixed(3)}%"${go ? ` data-go="${go}"` : ""} title="${esc(tip)}"></div>` : "";
+  };
+  let axis = "", grid = "";
+  for (let m = 0; m < 12; m++) {
+    const d = new Date(start.getFullYear(), start.getMonth() + m, 1, 12), l = (dd(d, start) / span * 100).toFixed(3);
+    axis += d.getMonth() === 0 ? `<span class="y" style="left:${l}%">${d.getFullYear()}</span>`      // January carries the year
+                             : `<span style="left:${l}%">${d.toLocaleDateString("en-US", { month: "short" })}</span>`;
+    if (m) grid += `<i class="mo" style="left:${l}%"></i>`;
+  }
+  const now = `<div class="now" style="left:${((dd(t, start) + 0.5) / span * 100).toFixed(3)}%" title="Today"></div>`;
+  const off = reqs.map(r => bar("away" + (r.approved ? " ap" : ""), r.A, r.B, `${r.state} · ${fmtRangeY(r.A, r.B)}`))
+    .concat(drafts.map(d => bar("away dr", d.A, d.B, `${d.sent ? "Sent, not in Airtable yet" : "Draft"} · ${fmtRangeY(d.A, d.B)}`))).join("");
+  const trav = myWhere().filter(w => !w.away).map(w => bar("you" + (w.tentative ? " tent" : ""), w.A, w.B, `${w.label} · ${fmtRangeY(w.A, w.B)}`, SHOWS.find(s => s.id === w.eid) ? w.eid : "")).join("");
+  const rem = SHOWS.filter(s => !isArchived(s) && stateOf(s) !== "done" && !s.travel && s.tlStart && s.tlEnd)
+    .map(s => bar("remote", s.tlStart, s.tlEnd, `${s.title} · ${fmtRangeY(s.tlStart, s.tlEnd)}`, s.id)).join("");
+  return `<div class="tlwrap"><div class="tl yr">
+      <div class="lab"></div><div class="ax">${axis}</div>
+      <div class="lab me">Time off</div><div class="trk">${grid}${off}${now}</div>
+      <div class="lab">You travel</div><div class="trk">${grid}${trav}${now}</div>
+      <div class="lab">Remote</div><div class="trk">${grid}${rem}${now}</div>
+    </div></div>
+    <div class="tlkey"><span><i class="k-ap"></i>approved</span><span><i class="k-rq"></i>requested</span><span><i class="k-dr"></i>draft</span><span><i class="k-y"></i>you travel</span><span><i class="k-r"></i>remote</span></div>`;
+}
+
+function timeOffSum() {
+  if (!RADAR.t && RADAR.loading) return "checking…";
+  const reqs = myTimeOff(), drafts = toDrafts();
+  const bits = [reqs.length ? `next ${esc(fmtRange(reqs[0].A, reqs[0].B))} · ${esc(reqs[0].state)}` : "none booked"];
+  if (drafts.length) bits.push(`${drafts.length} draft${drafts.length === 1 ? "" : "s"}`);
+  const n = reqs.concat(drafts).filter(r => toClashes(r.A, r.B).length).length;
+  if (n) bits.push(`<span class="warm">${n} over a show</span>`);
+  return bits.join(" · ");
+}
+function timeOffHtml() {
+  const reqs = myTimeOff(), drafts = toDrafts();
+  const dis = toFormOk() ? "" : " disabled";
+  const days = (A, B) => { const n = dd(B, A) + 1; return `${n} day${n === 1 ? "" : "s"}`; };
+  const clash = (A, B) => { const h = toClashes(A, B); return h.length ? `<div class="warm">Lands on ${h.length} show${h.length === 1 ? "" : "s"}:</div>${toHitsHtml(h)}` : `<div class="d">Clear of your shows.</div>`; };
+  const rowReq = r => `<div class="to-row" data-toreq="${esc(r.id)}"><div class="h"><span class="when">${esc(fmtRangeY(r.A, r.B))}</span><span class="to-st ${r.approved ? "ap" : "rq"}">${esc(r.state)}</span><span class="d">${days(r.A, r.B)} · in Airtable</span></div>
+      ${r.note ? `<div class="d">${esc(r.note)}</div>` : ""}${clash(r.A, r.B)}</div>`;
+  const rowDraft = d => `<div class="to-row" data-todraft="${esc(d.key)}"><div class="h"><span class="when">${esc(fmtRangeY(d.A, d.B))}</span><span class="to-st dr">${d.sent ? "Sent, not in Airtable yet" : "Draft"}</span><span class="d">${days(d.A, d.B)} · on this page only</span></div>
+      ${d.note ? `<div class="d">${esc(d.note)}</div>` : ""}${clash(d.A, d.B)}
+      <div class="d to-how">${toHowHtml(d.A, d.B)}</div>
+      <div class="to-act"><a class="btn pri" href="${TIMEOFF_URL}" target="_blank" rel="noopener" data-tosend="${esc(d.key)}">${d.sent ? "Open Airtable again" : "Send request"}</a><button class="btn" data-toedit="${esc(d.key)}">Change</button><button class="btn ghost" data-todel="${esc(d.key)}">Remove</button></div></div>`;
+  const all = reqs.map(r => [r.A, rowReq(r)]).concat(drafts.map(d => [d.A, rowDraft(d)])).sort((x, y) => x[0] - y[0]);
+  return `<div class="to-form">
+      <label>From<input type="date" id="toA" value="${esc(TO_FORM.a)}"></label>
+      <label>To<input type="date" id="toB" value="${esc(TO_FORM.b)}" min="${esc(TO_FORM.a)}"></label>
+      <label class="to-n">Note<input type="text" id="toNote" maxlength="140" placeholder="Optional" value="${esc(TO_FORM.note)}"></label>
+    </div>
+    <div class="to-chk" id="toChk" aria-live="polite">${toCheckHtml()}</div>
+    <div class="to-act"><button class="btn pri" id="toSend"${dis}>Send request</button><button class="btn" id="toSave"${dis}>${TO_FORM.key ? "Save changes" : "Save draft"}</button><button class="btn ghost" id="toClear"${TO_FORM.a || TO_FORM.b || TO_FORM.note || TO_FORM.key ? "" : " hidden"}>Clear</button></div>
+    ${toMsg ? `<div class="d to-msg" role="status">${esc(toMsg)}</div>` : ""}
+    <div class="to-sub">Requests</div>
+    ${all.length ? all.map(x => x[1]).join("") : `<div class="none">${!RADAR.t && RADAR.loading ? "Checking Airtable…" : "No time off on the books from today on."}</div>`}
+    <div class="to-act"><a class="btn ghost" href="${TIMEOFF_URL}" target="_blank" rel="noopener">Open the time off event in Airtable</a></div>
+    <div class="to-sub">Next 12 months</div>
+    ${toStripHtml(reqs, drafts)}`;
+}
+function wireToGo(root) {
+  root.querySelectorAll("[data-go]").forEach(el => {
+    const go = () => selectShow(el.dataset.go);
+    el.addEventListener("click", e => { e.stopPropagation(); go(); });
+    el.addEventListener("keydown", e => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); } });
+  });
+}
+function repaintTimeOff() {
+  const b = accBody("home.timeoff");
+  if (!b) return;
+  b.innerHTML = timeOffHtml();
+  wireToGo(b); wireTimeOff(b);
+  accSum("home.timeoff", timeOffSum());
+}
+function wireTimeOff(root) {
+  const A = root.querySelector("#toA");
+  if (!A) return;
+  const B = root.querySelector("#toB"), N = root.querySelector("#toNote"), chk = root.querySelector("#toChk");
+  const send = root.querySelector("#toSend"), save = root.querySelector("#toSave"), clear = root.querySelector("#toClear");
+  const sync = fromA => {
+    if (fromA && A.value && (!B.value || B.value < A.value)) B.value = A.value;   // ISO dates compare as text
+    B.min = A.value || "";
+    TO_FORM.a = A.value; TO_FORM.b = B.value; TO_FORM.note = N.value; toMsg = "";
+    chk.innerHTML = toCheckHtml(); wireToGo(chk);
+    send.disabled = save.disabled = !toFormOk();
+    clear.hidden = !(TO_FORM.a || TO_FORM.b || TO_FORM.note || TO_FORM.key);
+    const m = root.querySelector(".to-msg"); if (m) m.remove();
+  };
+  A.addEventListener("change", () => sync(true)); A.addEventListener("input", () => sync(true));
+  B.addEventListener("change", () => sync(false)); B.addEventListener("input", () => sync(false));
+  N.addEventListener("input", () => { TO_FORM.note = N.value; clear.hidden = false; });
+  const keep = sent => {
+    const key = TO_FORM.key || ("to|" + Date.now().toString(36));
+    setFlag(key, sent ? "progress" : "open", { a: TO_FORM.a, b: TO_FORM.b || TO_FORM.a, note: TO_FORM.note.trim() });
+    TO_FORM = { a: "", b: "", note: "", key: "" };
+  };
+  save.addEventListener("click", () => { if (!toFormOk()) return; keep(false); toMsg = "Draft saved. It shows on your phone and laptop."; repaintTimeOff(); });
+  send.addEventListener("click", () => {
+    if (!toFormOk()) return;
+    window.open(TIMEOFF_URL, "_blank", "noopener");
+    keep(true); toMsg = "Airtable opened in a new tab. Add yourself there for the dates shown on the request below."; repaintTimeOff();
+  });
+  clear.addEventListener("click", () => { TO_FORM = { a: "", b: "", note: "", key: "" }; toMsg = ""; repaintTimeOff(); });
+  const entry = k => { const f = FLAGS[k]; return f ? { a: f.a, b: f.b, note: f.note || "" } : null; };
+  root.querySelectorAll("[data-tosend]").forEach(el => el.addEventListener("click", () => {
+    const k = el.dataset.tosend, f = entry(k);                // the link itself opens Airtable
+    if (f) setFlag(k, "progress", f);
+    setTimeout(repaintTimeOff, 60);
+  }));
+  root.querySelectorAll("[data-toedit]").forEach(el => el.addEventListener("click", () => {
+    const k = el.dataset.toedit, f = entry(k);
+    if (!f) return;
+    TO_FORM = { a: f.a, b: f.b, note: f.note, key: k }; toMsg = "";
+    repaintTimeOff();
+    const a = document.getElementById("toA"); if (a) a.focus();
+  }));
+  root.querySelectorAll("[data-todel]").forEach(el => el.addEventListener("click", () => {
+    const k = el.dataset.todel, f = entry(k);
+    if (f) setFlag(k, "resolved", f);
+    if (TO_FORM.key === k) TO_FORM = { a: "", b: "", note: "", key: "" };
+    toMsg = ""; repaintTimeOff();
+  }));
+  // Background repaints wait while the form has the cursor (flagEditing covers it); catch up shortly after he leaves it.
+  root.querySelector(".to-form").addEventListener("focusout", () => setTimeout(() => { if (selectedId === "radar" && !flagEditing()) refreshRadarViews(); }, 1500));
+}
+// A draft whose exact dates are now a time off line in Airtable has done its job: drop the draft.
+function reconcileTimeOff() {
+  const reqs = myTimeOff();
+  toDrafts().forEach(d => {
+    if (!reqs.some(r => sameDay(r.A, d.A) && sameDay(r.B, d.B))) return;
+    const f = FLAGS[d.key];
+    setFlag(d.key, "resolved", { a: f.a, b: f.b, note: f.note || "" });
+    if (TO_FORM.key === d.key) TO_FORM = { a: "", b: "", note: "", key: "" };
+  });
 }
 
 // ── The rule engine ──
@@ -2028,7 +2373,7 @@ function computeRadar() {
             // both shows are mine: report once, on the later-starting side (where it bites)
             if (o.A > sn.a || (sameDay(o.A, sn.a) && o.eid < s.id)) return;
           }
-          const oAway = /away/i.test(o.status);
+          const oAway = /away/i.test(o.status) || o.eid === TIMEOFF_EVENT;   // r25
           const tentative = !(oAway || /^confirmed$/i.test(o.status)) || !/confirm/i.test(c.status) || /not conf/i.test(c.status);
           const turnaround = od === 1 && (sameDay(o.B, sn.a) || sameDay(o.A, sn.b));
           const gk = [turnaround ? "t" : "o", o.eid || "solo:" + c.raw, o.a, o.b, o.status, +lo, +hi, tentative ? 1 : 0].join("|");
@@ -2076,7 +2421,7 @@ function computeRadar() {
       const otherPm = s.crew.find(c => c.role === "PM" && !c.name.includes(ME) && /confirm/i.test(c.status));
       add(s, { key: `away|${s.id}|${+a.A}|${+a.B}|${hits.map(h => h[0]).join(",")}`, sev: otherPm ? 2 : 3, cat: "Coverage",
         title: `${cap(listNames(hits.map(h => h[0])))} land${hits.length === 1 ? "s" : ""} while you're away`,
-        detail: `You're out ${fmtRange(a.A, a.B)}. ` + hits.map(h => `${cap(h[0])} ${fmtD(h[1])}`).join(" · ") + ". " +
+        detail: `${toPending(a.A, a.B) ? "Time off requested" : "You're out"} ${fmtRange(a.A, a.B)}. ` + hits.map(h => `${cap(h[0])} ${fmtD(h[1])}`).join(" · ") + ". " +
           (otherPm ? `${nick(otherPm.raw)} is PM on this one.` : "No other PM is on the crew list."),
         src: "Airtable · EventPositions (Away) + Events dates", when: hits[0][1] });
     });
@@ -2540,6 +2885,7 @@ function renderRadarHome(el) {
     row("R", acc("home.agenda", "Next 14 days", ag.length ? `${ag.length} date${ag.length === 1 ? "" : "s"}${next ? " · next: " + esc(next) : ""}` : "nothing scheduled", agendaHtml(14)));
     row("R", acc("home.timeline", "Run of show", `${nAct} active${travelN ? ` · you travel on ${travelN}` : ""}${last ? " · through " + esc(fmtD(last)) : ""}`,
       `<div class="tlwrap">${timelineHtml()}</div><div class="tlkey"><span><i class="k-t"></i>you travel</span><span><i class="k-r"></i>remote</span><span><i class="k-d"></i>show days</span><span><i class="k-s"></i>booth ships</span></div>`));
+    row("R", acc("home.timeoff", "Time off", timeOffSum(), timeOffHtml()));   // r25
     if (g1.length) row("L", acc("home.fyi", "FYI", `${g1.length} low-priority`, groupedLines(g1)));
     if (snz.length) {
       const soon = snz.map(c => FLAGS[c.key].until).sort((a, b) => a - b)[0];
@@ -2547,9 +2893,10 @@ function renderRadarHome(el) {
     }
     if (res.length) row("L", acc("home.ack", "Resolved", `${res.length} · back only if the facts change`, lines(res)));
     row("R", acc("home.about", "What gets checked", "on every load",
-      `<p class="about">RentalWorks dates against Airtable. Crew status. The same crew's bookings on other shows. Milestones that land while you're away. Flight and hotel notes. InfoDoc. Drawings. Your tasks. What was said on calls against what Airtable says. Gaps in logged email.</p>
+      `<p class="about">RentalWorks dates against Airtable. Crew status. The same crew's bookings on other shows. Milestones that land while you're away, time off included. Flight and hotel notes. InfoDoc. Drawings. Your tasks. What was said on calls against what Airtable says. Gaps in logged email.</p>
        <p class="about" style="margin-top:8px">Red needs a decision from you. Amber is worth a look. <b>Resolve</b> clears an item; it only comes back if the facts behind it change. <b>Snooze</b> hides it for a day, a week or a month. <b>In progress</b> takes it off the "needs you" count and keeps it in view with your note, which is also added to the show's PM notes in Airtable. These choices follow you between phone and laptop.</p>`));
-  }
+  } else row("R", acc("home.timeoff", "Time off", timeOffSum(), timeOffHtml()));   // r25: the row is there even with no shows
+
 
   const side = k => rows.filter(r => r[0] === k).map(r => r[1]).join("");
   const accsHtml = !rows.length ? ""
@@ -2569,6 +2916,7 @@ function renderRadarHome(el) {
   m.innerHTML = showListHtml("m"); wireShowList(m);
   wireAcc(el);
   wireCatches(el);
+  wireTimeOff(el);   // r25 (wireCatches has already wired its show links)
 }
 
 // ════════════════════════════════════════════════
@@ -3389,7 +3737,7 @@ if ("serviceWorker" in navigator && location.origin === WORKER) {
   } catch (e) {}
   try {
     const rc = JSON.parse(localStorage.getItem("dash_radar") || "null");
-    if (rc && rc.t) Object.assign(RADAR, { t: rc.t, extra: rc.extra || {}, tasks: rc.tasks || [], xpos: rc.xpos || [], analyst: rc.analyst || [] });
+    if (rc && rc.t) Object.assign(RADAR, { t: rc.t, extra: rc.extra || {}, tasks: rc.tasks || [], xpos: rc.xpos || [], mine: rc.mine || [], analyst: rc.analyst || [] });
   } catch (e) {}
   try {
     const c = JSON.parse(localStorage.getItem("dash_cache") || "null");
