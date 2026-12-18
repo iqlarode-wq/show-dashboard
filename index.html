@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-18 r25 (r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
+<!-- build: 2026-12-18 r26 (r25, and the phone pass: on a phone a show page has a row of section chips that stays on top (one tap opens a section and jumps to it), the top bar carries the way back and, once the title has scrolled away, the show's name; crew is one line a person with call and email at the right and the dates, status, number and notes on a tap; the date strip is four to a row where that leaves no orphan; the outline links wrap instead of running off the right edge; the Brief's headline is one line when nothing needs me. Nothing changes from 761 px up. Before that: r25 = r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -716,6 +716,53 @@
     body.wide .cr .dts { white-space: normal; }
     body.wide .cr .st { text-align: left; }
   }
+  /* ════════ r26: the phone pass (2026-12-18) ════════
+     Everything here is inside max-width 760 px except the three lines that keep the new markup out of sight above it.
+     The script follows the same query (PHONE) for the one piece of markup that differs: a crew row that opens. */
+  .chips, #topShow { display: none; }
+  .cr .crd { display: none; }
+  .crn { display: contents; }
+  @media (max-width: 760px) {
+    /* Top bar on a show page: the way back, then the show's name once its title has scrolled away */
+    #topbar #backBtn { order: 0; flex: none; min-height: 44px; margin: 0 0 0 -16px; padding: 0 10px 0 16px; font-weight: 500; white-space: nowrap; }
+    body:not(.home) #topbar h1, body:not(.home) #topStats { display: none; }
+    body:not(.home) #topShow { display: block; flex: 1; min-width: 0; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; visibility: hidden; }
+    body.scrolled:not(.home) #topShow { visibility: visible; }
+    /* Section chips: one row that stays on top of a show page */
+    .chips { display: flex; gap: 6px; position: sticky; top: 0; z-index: 5; margin: -12px -18px 10px; padding: 2px 18px; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chips button { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: none; cursor: pointer; font: inherit; }
+    .chips button span { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1.5px solid var(--line2); border-radius: 999px; color: var(--dim); font-size: 14px; font-weight: 500; white-space: nowrap; }
+    .chips button b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .chips button b.hot { color: var(--red); } .chips button b.warm { color: var(--amber); }
+    .chips button[aria-current="true"] span { border-color: var(--text); color: var(--text); }
+    .chips button:focus-visible span { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .acc { scroll-margin-top: 49px; }
+    /* Dates: four to a row where that leaves no orphan (the script sets --dc) */
+    .datebar { grid-template-columns: repeat(var(--dc, 3), minmax(0, 1fr)); gap: 0 10px; }
+    .datebar .d { flex: none; }
+    .datebar .d.today .v { white-space: normal; }
+    @media (max-width: 359px) { .datebar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    /* Outline links wrap; none is off screen */
+    .links .lout { flex-wrap: wrap; overflow: visible; margin-right: 0; padding-right: 0; }
+    /* Brief: one line when nothing needs you */
+    .bhead.calm { font-size: 20px; line-height: 1.3; font-weight: 500; letter-spacing: 0; margin: 6px 0 6px; }
+    /* Crew: one line a person. The name opens the dates, status, number and notes. */
+    .cr { grid-template-columns: minmax(0,1fr) auto auto; grid-template-areas: "n s a" "d d d" "x x x"; gap: 0 10px; padding: 0; align-items: center; }
+    .cr.am { grid-template-areas: "n n a"; }
+    .cr .n { align-self: stretch; display: flex; align-items: center; min-height: 48px; }
+    .crn { display: block; width: 100%; min-height: 48px; padding: 8px 0; background: none; border: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+    .crn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+    .cr .dts, .cr .x, .cr .act .num { display: none; }
+    .cr .st .ic { width: 16px; height: 16px; display: block; }
+    .cr .act { gap: 0; margin-right: -10px; }
+    .cr .act .tap { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 48px; margin: 0; padding: 0; }
+    .cr .act .tap .ic { width: 18px; height: 18px; }
+    .cr.open .crd { display: block; grid-area: d; color: var(--dim); font-size: 13px; padding: 0 0 4px; font-variant-numeric: tabular-nums; }
+    .cr.open .x { display: block; padding: 0 0 12px; }
+    .cr.open .x:empty { display: none; }
+    .cr.open .crd:last-child, .cr.open .crd:has(+ .x:empty) { padding-bottom: 12px; }
+  }
 </style>
 </head>
 <body class="home">
@@ -730,6 +777,7 @@
 <div id="app">
   <div id="topbar">
     <h1>SHOW OPS</h1>
+    <button id="backBtn">‹ Brief</button><span id="topShow"></span>
     <span id="dashTab" aria-current="page">Dashboard</span>
     <div id="topStats"></div>
     <a id="pullBtn" href="/pull">Pull</a>
@@ -743,7 +791,6 @@
   <div id="main">
     <div id="list" role="navigation" aria-label="Brief and shows"></div>
     <div id="detail" role="main">
-      <button id="backBtn">‹ Brief</button>
       <div class="inner" id="detailInner"><div id="msg">Loading shows…</div></div>
     </div>
   </div>
@@ -981,7 +1028,8 @@ const ICONS = {
   edit:  '<path d="M10.6 2.6l2.8 2.8-7.6 7.6-3.4.6.6-3.4z"/>',
   list:  '<path d="M5.6 4h8M5.6 8h8M5.6 12h8"/><path d="M2.2 4h.6M2.2 8h.6M2.2 12h.6"/>',
   file:  '<path d="M2.2 4.2h4l1.4 1.6h6.2v7H2.2z"/>',
-  chev:  '<path d="M6 3.5l4.5 4.5L6 12.5"/>'
+  chev:  '<path d="M6 3.5l4.5 4.5L6 12.5"/>',
+  phone: '<path d="M3.3 2.2h2.5l1.2 3-1.6 1.2a8 8 0 004.2 4.2l1.2-1.6 3 1.2v2.5a1.2 1.2 0 01-1.3 1.2C7 13.5 2.5 9 2.1 3.5a1.2 1.2 0 011.2-1.3z"/>'
 };
 const ic = n => `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 
@@ -1274,6 +1322,9 @@ try { _ui = JSON.parse(localStorage.getItem("ui_open") || "{}") || {}; } catch (
 // apart from the phone's choices (keys "w.<id>"), so neither layout inherits the other's folds.
 const WIDE_MQ = window.matchMedia("(min-width: 1100px)");
 let WIDE = WIDE_MQ.matches;
+// r26: the phone page. PHONE follows the same query as the phone CSS; it decides one piece of markup (a crew row that opens).
+const PHONE_MQ = window.matchMedia("(max-width: 760px)");
+let PHONE = PHONE_MQ.matches;
 const WIDE_OPEN = ["home.prog", "home.watch", "home.agenda", "home.timeline", "home.timeoff",
   "show.watch", "show.ready", "show.infodoc", "show.crew", "show.tasks", "show.mail", "show.mtg", "show.files", "show.pm"];
 const uiKey = id => (WIDE && /^(home|show)\./.test(id) ? "w." : "") + id;
@@ -1468,17 +1519,21 @@ function renderDetail() {
   const fmtStints = c => c.stints.map(x => fmtRange(x.a, x.b)).join(", ") || "—";
   const amRow = s.am.name ? `<div class="cr am">
       <div class="n">${esc(s.am.name)}<span class="role">AM</span></div>
-      <div class="act">${s.am.phone ? `<a class="tap" href="${telHref(s.am.phone)}" aria-label="Call ${esc(s.am.name)}">${esc(fmtPhone(s.am.phone))}</a>` : ""}${s.am.email ? `<a class="tap" href="mailto:${esc(s.am.email)}" aria-label="Email ${esc(s.am.name)}">${ic("mail")}</a>` : ""}</div>
+      <div class="act">${s.am.phone ? `<a class="tap" href="${telHref(s.am.phone)}" aria-label="Call ${esc(s.am.name)}">${PHONE ? ic("phone") : esc(fmtPhone(s.am.phone))}</a>` : ""}${s.am.email ? `<a class="tap" href="mailto:${esc(s.am.email)}" aria-label="Email ${esc(s.am.name)}">${ic("mail")}</a>` : ""}</div>
     </div>` : "";
   const crewRows = s.crew.map(c => {
     const stl = String(c.status).toLowerCase();
     const cls = stl.includes("not conf") ? "stat-pencil" : stl.includes("confirm") ? "stat-ok" : stl.includes("pencil") ? "stat-pencil" : "stat-other";
     const extra = [c.remoteMe ? "Remote oversight, not travelling. Airtable still lists this position." : "", c.notes, c.travelInfo].filter(Boolean).join(" · ");
+    const nm = `${esc(c.name)}${c.role ? `<span class="role">${esc(c.role)}</span>` : ""}${c.name.includes(ME) ? `<span class="tag you">${c.remoteMe ? "YOU · REMOTE" : "YOU"}</span>` : ""}`;
+    // r26: on a phone the row is one line. The name is the control that opens the rest; a confirmed line shows a tick (said in words once open).
+    const isConf = cls === "stat-ok";
     return `<div class="cr">
-      <div class="n">${esc(c.name)}${c.role ? `<span class="role">${esc(c.role)}</span>` : ""}${c.name.includes(ME) ? `<span class="tag you">${c.remoteMe ? "YOU · REMOTE" : "YOU"}</span>` : ""}</div>
+      <div class="n">${PHONE ? `<button class="crn" aria-expanded="false">${nm}</button>` : nm}</div>
       <div class="dts">${esc(fmtStints(c))}</div>
-      <div class="st ${cls}">${esc(c.status)}</div>
-      <div class="act">${c.phone ? `<a class="tap" href="${telHref(c.phone)}" aria-label="Call ${esc(c.name)}">${esc(fmtPhone(c.phone))}</a>` : ""}${c.email ? `<a class="tap" href="mailto:${esc(c.email)}" aria-label="Email ${esc(c.name)}">${ic("mail")}</a>` : ""}</div>
+      <div class="st ${cls}"${PHONE && isConf ? ` role="img" aria-label="${esc(c.status)}"` : ""}>${PHONE && isConf ? ic("check") : esc(c.status)}</div>
+      ${PHONE ? `<div class="crd">${esc([c.status, fmtStints(c), c.phone ? fmtPhone(c.phone) : ""].filter(Boolean).join(" · "))}</div>` : ""}
+      <div class="act">${c.phone ? `<a class="tap" href="${telHref(c.phone)}" aria-label="Call ${esc(c.name)}">${PHONE ? ic("phone") : esc(fmtPhone(c.phone))}</a>` : ""}${c.email ? `<a class="tap" href="mailto:${esc(c.email)}" aria-label="Email ${esc(c.name)}">${ic("mail")}</a>` : ""}</div>
       <div class="x">${esc(extra)}</div>
     </div>`;
   }).join("") || `<div class="none hot">No crew assigned</div>`;
@@ -1590,7 +1645,10 @@ function renderDetail() {
     : `<div class="accs">${A.watch}${A.ready}${A.infodoc}${A.crew}${A.tasks}${A.mail}${A.mtg}${A.files}${A.pm}</div>`;
 
   // On the wide page .sh-top is the header that stays put, so the red items sit under it; on the narrow page they keep their place above the dates.
+  const nDates = Object.values(s.dates).filter(Boolean).length;
+  const dc = nDates <= 4 ? Math.max(nDates, 1) : (nDates === 6 || nDates % 4 === 1) ? 3 : 4;   // r26: phone columns, never a row of one
   el.innerHTML = `
+    ${WIDE ? "" : `<nav class="chips" id="shChips" aria-label="Sections">${chipsHtml(s)}</nav>`}
     <div class="sh-top">
     <div class="sh-t">
     <div class="sh-k"><span class="tag ${s.travel ? "travel" : "remote"}">${s.travel ? "TRAVEL" : s.remoteOverride ? "REMOTE OVERSIGHT" : "REMOTE"}</span>${kick}</div>
@@ -1606,7 +1664,7 @@ function renderDetail() {
     <p class="sh-status" id="shStatus">${showStatusHtml(s)}</p>
     ${WIDE ? "" : heroDiv}
 
-    <div class="datebar">${dateCells || '<div class="d"><div class="k">Dates</div><div class="v">TBD</div></div>'}</div>
+    <div class="datebar" style="--dc:${dc}">${dateCells || '<div class="d"><div class="k">Dates</div><div class="v">TBD</div></div>'}</div>
     <div id="wx"></div>
     <div class="lgo">${linkPri}</div>
     <div class="links">${linkBtns}</div>${avbForm}
@@ -1641,6 +1699,7 @@ function renderDetail() {
   wireAcc(el, seen);
   ["show.mail", "show.mtg", "show.tasks", "show.infodoc"].forEach(id => { if (isOpen(id)) seen(id); });
 
+  wireChips(el);
   wireCatches(document.getElementById("shHero"));
   wireCatches(accBody("show.watch"));
   setupAvBinder(s);
@@ -1649,6 +1708,77 @@ function renderDetail() {
   setupNotes(s);
   loadWeather(s);
   setupFiles(s);
+  phoneScroll();
+}
+
+// ── r26: the phone's section chips and top bar ──
+// One chip a section, in page order, with the number that matters for it. A tap opens the section if it is closed and jumps to it.
+function chipsHtml(s) {
+  const k = showCounts(s.id);
+  const due = RADAR.tasks.filter(t => t.eid === s.id);
+  const past = due.filter(t => t.ds === "P").length;
+  const rows = taskCache[s.id];
+  const tk = rows ? rows.filter(r => taskIsOpen(r) && taskIsNow(r)).length : due.filter(t => t.ds === "P" || t.ds === "W").length;
+  const fc = filesCache[s.id];
+  const chips = [
+    ["show.watch", "Watch", k.n2 + k.prog, k.n2 ? "warm" : ""],
+    ["show.ready", "Ready", 0, ""],
+    ["show.infodoc", "InfoDoc", 0, ""],
+    ["show.crew", "Crew", s.crew.length, ""],
+    ["show.tasks", "Tasks", tk, past ? "hot" : ""],
+    ["show.mail", "Mail", s.mailTotal || 0, ""],
+    ["show.mtg", "Notes", (s.meetings || []).length, ""],
+    ["show.files", "Files", fc && fc.recs ? fc.recs.length : 0, ""],
+    ["show.pm", "PM notes", 0, ""]
+  ];
+  return chips.map(([id, label, n, cls]) => `<button data-chip="${id}"><span>${label}${n ? ` <b${cls ? ` class="${cls}"` : ""}>${n}</b>` : ""}</span></button>`).join("");
+}
+let chipPin = "", chipRO = null;   // the section last jumped to, until the next scroll by hand
+function chipUnpin() { chipPin = ""; if (chipRO) { chipRO.disconnect(); chipRO = null; } }
+function repaintChips(s) {
+  const c = document.getElementById("shChips");
+  if (!c || !s || selectedId !== s.id) return;
+  c.innerHTML = chipsHtml(s);
+  phoneScroll();
+}
+function wireChips(el) {
+  const c = document.getElementById("shChips");
+  if (c) c.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-chip]"); if (!b) return;
+    const sec = document.querySelector(`[data-acc="${b.dataset.chip}"]`); if (!sec) return;
+    if (!sec.classList.contains("open")) sec.querySelector(".acc-h").click();
+    chipPin = b.dataset.chip;
+    sec.scrollIntoView({ block: "start" });
+    phoneScroll();
+    // A section that is still loading (tasks, InfoDoc, files) grows after the jump: stay on it until he scrolls himself.
+    if (chipRO) chipRO.disconnect();
+    if (window.ResizeObserver) { chipRO = new ResizeObserver(() => { if (chipPin === b.dataset.chip && sec.isConnected) { sec.scrollIntoView({ block: "start" }); phoneScroll(); } }); chipRO.observe(sec); }
+  });
+  el.querySelectorAll(".crn").forEach(b => b.addEventListener("click", () => {
+    const o = b.closest(".cr").classList.toggle("open");
+    b.setAttribute("aria-expanded", String(o));
+  }));
+}
+// Called on every scroll of the pane and after every paint: the show's name in the top bar once its title is out of sight, and which chip is the section being read.
+function phoneScroll() {
+  const pane = document.getElementById("detail"), top = document.getElementById("topShow");
+  const s = selectedId === "radar" ? null : SHOWS.find(x => x.id === selectedId);
+  const name = s ? shortTitle(s.title) : "";
+  if (top.textContent !== name) top.textContent = name;
+  const h = s && document.querySelector("#detailInner .sh-h"), c = document.getElementById("shChips");
+  const edge = pane.getBoundingClientRect().top + (c ? c.offsetHeight : 0);
+  document.body.classList.toggle("scrolled", !!h && h.getBoundingClientRect().bottom < edge);
+  if (!c || !c.offsetHeight) return;
+  let cur = "";
+  if (chipPin && !document.querySelector(`#detailInner [data-acc="${chipPin}"]`)) chipUnpin();
+  document.querySelectorAll('#detailInner [data-acc^="show."]').forEach(sec => { if (sec.getBoundingClientRect().top <= edge + 8) cur = sec.dataset.acc; });
+  if (chipPin) cur = chipPin;   // the last section may not reach the top of a short page
+  c.querySelectorAll("[data-chip]").forEach(b => {
+    const on = b.dataset.chip === cur;
+    if (on === (b.getAttribute("aria-current") === "true")) return;
+    if (on) { b.setAttribute("aria-current", "true"); if (b.offsetLeft < c.scrollLeft + 18 || b.offsetLeft + b.offsetWidth > c.scrollLeft + c.clientWidth - 18) c.scrollLeft = b.offsetLeft - 18; }
+    else b.removeAttribute("aria-current");
+  });
 }
 
 // ════════════════════════════════════════════════
@@ -1970,6 +2100,7 @@ function refreshShowRadar(s) {
   if (rb) { const pf = preflight(s); rb.innerHTML = pf.html; accSum("show.ready", pf.sum); }
   const ts = document.getElementById("tasksSum");
   if (ts) ts.innerHTML = tasksSummary(s);
+  repaintChips(s);
 }
 
 // Everywhere I'm booked or blocked out, from EventPositions (falls back to this page's shows until that loads).
@@ -2917,6 +3048,7 @@ function renderRadarHome(el) {
   wireAcc(el);
   wireCatches(el);
   wireTimeOff(el);   // r25 (wireCatches has already wired its show links)
+  phoneScroll();
 }
 
 // ════════════════════════════════════════════════
@@ -3048,6 +3180,7 @@ async function openTasks(s) {
   if (selectedId !== s.id) return;
   renderTasks(s);
   const ts = document.getElementById("tasksSum"); if (ts) ts.innerHTML = tasksSummary(s);
+  repaintChips(s);
 }
 
 function setupTasks(s) {
@@ -3107,6 +3240,7 @@ async function loadFiles(s, force) {
     const recs = filesCache[s.id].recs;
     const fsum = document.getElementById("filesSum");
     if (fsum) fsum.textContent = recs.length ? recs.length + (recs.length === 1 ? " file" : " files") : "none yet";
+    repaintChips(s);
     if (!recs.length) { el.innerHTML = '<div class="pad" style="color:var(--dim)">No files yet. Upload drawings, photos, or docs.</div>'; return; }
     el.innerHTML = recs.map(r => {
       const f = r.fields;
@@ -3718,6 +3852,15 @@ WIDE_MQ.addEventListener("change", e => {
   if (RAW) renderDetail();
 });
 applyWide();
+// r26: the phone's top bar and chips follow the pane's scroll; crossing 760 px repaints so the crew rows match the width.
+["pointerdown", "touchmove", "wheel", "keydown"].forEach(t => document.getElementById("detail").addEventListener(t, chipUnpin, { passive: true }));
+{ let tick = 0; document.getElementById("detail").addEventListener("scroll", () => { if (tick) return; tick = requestAnimationFrame(() => { tick = 0; phoneScroll(); }); }, { passive: true }); }
+PHONE_MQ.addEventListener("change", e => {
+  if (e.matches === PHONE) return;
+  if (notesEditing() || flagEditing()) return;
+  PHONE = e.matches;
+  if (RAW) renderDetail();
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && lastLoad && Date.now() - lastLoad > 10 * 60 * 1000) loadAll();
 });
