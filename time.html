@@ -11,7 +11,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Show Hours</title>
-<!-- build: 2026-12-18 t1.7 (t1.6, and: from 1100 px wide the day list becomes a crew by day grid of the whole show, hours are entered in a panel beside it, and saving steps to the next person with no hours that day; the phone is unchanged) -->
+<!-- build: 2026-12-18 t1.8 (t1.7, and: the grid's day columns are narrower so a 13-day show fits a 1440 px laptop, the Hours and OT totals stay pinned on the right when the grid does scroll, and the picked cell is brought into view) -->
+<!-- t1.7 was: (t1.6, and: from 1100 px wide the day list becomes a crew by day grid of the whole show, hours are entered in a panel beside it, and saving steps to the next person with no hours that day; the phone is unchanged) -->
 <!-- t1.6 was: (t1.5, and: a Travel day button sets 8:00 AM to 6:00 PM and writes "Travel Day" into the Airtable note; a plus at each end of the day tabs adds a day before or after the show dates) -->
 <!-- t1.5 was: (t1.4, and: start and end are picked on half-hour wheels that open on 8:00 AM to 6:00 PM; every day tab says how many of its crew are logged, and a strip under the tabs lists the days still missing hours) -->
 <style>
@@ -177,20 +178,21 @@
   .ghead .head { padding: 0; min-width: 0; }
   .ghead .mini { display: inline-flex; align-items: center; gap: 10px; flex: none; }
   .gpane .xday, .gpane .info, .gpane .askh, .gpane .row, .gpane .fold { padding-left: 32px; padding-right: 32px; }
-  .gwrap { overflow-x: auto; padding: 0 32px; }
+  .gwrap { overflow-x: auto; margin: 0 32px; }
   .grid { border-collapse: collapse; font-variant-numeric: tabular-nums; }
   .grid th, .grid td { padding: 0; border-bottom: 1px solid var(--line); text-align: center; font-weight: 400; white-space: nowrap; }
   .grid thead th { vertical-align: bottom; }
-  .grid .gn { position: sticky; left: 0; z-index: 1; background: var(--bg); text-align: left; padding: 0 20px 0 0; min-width: 200px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 500; }
+  .grid .gn { position: sticky; left: 0; z-index: 2; background: var(--bg); text-align: left; padding: 0 12px 0 0; font-size: 16px; font-weight: 500; }
+  .grid .gn span { display: block; min-width: 180px; max-width: 250px; overflow: hidden; text-overflow: ellipsis; }   /* t1.8: a long name is cut, not the days */
   .grid .gn small { margin-left: 8px; font-size: 12px; font-weight: 400; }
   .grid thead .gn, .grid tfoot .gn { font-size: 13px; }
-  .gd { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 100%; min-width: 76px; min-height: 52px; padding: 6px 4px 8px 4px; font-size: 14px; border-bottom: 2px solid transparent; }
+  .gd { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 100%; min-width: 62px; min-height: 52px; padding: 6px 2px 8px 2px; font-size: 14px; border-bottom: 2px solid transparent; }
   .gd small { font-size: 12px; min-height: 16px; }
   .gd[aria-current="true"] { font-weight: 700; border-bottom-color: #FFFFFF; }
-  .gd.add { min-width: 44px; justify-content: center; opacity: .85; }
+  .gd.add { min-width: 36px; justify-content: center; opacity: .85; }
   .gd.add svg { width: 14px; height: 14px; }
-  .grid td.gx { padding: 6px 4px; }
-  .gc { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; height: 34px; padding: 0 10px; border-radius: 17px; font-size: 14px; font-weight: 500; border: 1.5px solid transparent; }
+  .grid td.gx { padding: 6px 3px; }
+  .gc { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 56px; height: 34px; padding: 0 6px; border-radius: 17px; font-size: 14px; font-weight: 500; border: 1.5px solid transparent; }
   .gc small { font-size: 12px; }
   .gc.k { background: var(--black); color: #FFFFFF; }
   .gc.y { background: var(--yellow); color: var(--ink); }
@@ -199,7 +201,8 @@
   .gc.off { color: var(--fg); opacity: .55; }
   .gc.off:hover, .gc.add:hover { border: 1.5px solid #FFFFFF; opacity: 1; }
   .gc[aria-current="true"] { outline: 3px solid #FFFFFF; outline-offset: 2px; }
-  .grid .gt { min-width: 64px; padding: 0 10px; font-size: 14px; font-weight: 700; border-left: 1px solid var(--line); }
+  .grid .gt { position: sticky; right: 0; z-index: 1; width: 52px; min-width: 52px; max-width: 52px; padding: 0; background: var(--bg); font-size: 14px; font-weight: 700; }
+  .grid .gt.h { right: 52px; width: 64px; min-width: 64px; max-width: 64px; border-left: 1px solid var(--line); }   /* t1.8: totals stay in view when the days scroll */
   .grid tfoot td, .grid tfoot th { height: 44px; font-size: 13px; font-weight: 500; }
   .grid tfoot .part { font-weight: 700; }
   .grid tfoot .later { opacity: .6; }
@@ -682,6 +685,11 @@ function render() {
     const old = document.querySelector(".gwrap"), left = old ? old.scrollLeft : 0;
     app().innerHTML = `<div class="gpane">${renderGrid()}</div>` + (S.screen === "entry" ? `<aside class="epane" aria-label="Enter hours">${renderEntry()}</aside>` : "");
     const now = document.querySelector(".gwrap"); if (now) now.scrollLeft = left;
+    const cur = now && now.querySelector('.gc[aria-current="true"]');
+    if (cur) {   // t1.8: keep the picked cell clear of the pinned name and totals columns
+      const r = cur.getBoundingClientRect(), a = now.querySelector("tbody .gn").getBoundingClientRect().right, b = now.querySelector("tbody .gt.h").getBoundingClientRect().left;
+      if (r.left < a + 4) now.scrollLeft -= a + 4 - r.left; else if (r.right > b - 4) now.scrollLeft += r.right - (b - 4);
+    }
     if (S.screen === "entry") placeWheels();
     return;
   }
@@ -851,7 +859,7 @@ function renderGrid() {
     for (const d of days) { const x = cell(c.id, d); if (x.kind !== "none" && x.kind !== "dup") { h += x.cnt.h; ot += x.cnt.ot; } }
     allH += h; allOt += ot;
     const bits = [c.role || "Crew"]; if (c.status && !/^confirmed$/i.test(c.status)) bits.push(c.status);
-    return `<tr><th scope="row" class="gn">${esc(c.name)}<small>${esc(bits.join(" · "))}</small></th>${pad1}${days.map(d => `<td class="gx">${gridCell(c, d)}</td>`).join("")}${pad1}<td class="gt">${fmtH(h)}</td><td class="gt">${ot}</td></tr>`;
+    return `<tr><th scope="row" class="gn"><span title="${esc(c.name)}">${esc(c.name)}<small>${esc(bits.join(" · "))}</small></span></th>${pad1}${days.map(d => `<td class="gx">${gridCell(c, d)}</td>`).join("")}${pad1}<td class="gt h">${fmtH(h)}</td><td class="gt">${ot}</td></tr>`;
   }).join("");
   const foot = days.map(d => { const st = dayStatus(d); return `<td class="${!st.need ? "" : !st.left ? "full" : st.due ? "part" : "later"}">${st.need ? `${st.done}/${st.need}` : ""}</td>`; }).join("");
   const gapDays = days.filter(d => { const st = dayStatus(d); return st.due && st.need && st.left; });
@@ -867,9 +875,9 @@ function renderGrid() {
     ${xHtml}
     ${S.loadErr ? `<div class="info">${esc(S.loadErr)}</div>` : ""}
     ${eh.ask}
-    ${shown.length ? `<div class="gwrap"><table class="grid"><thead><tr><th scope="col" class="gn">Crew</th>${addTh(-1, addDays(days[0], -1))}${head}${addTh(1, addDays(days[days.length - 1], 1))}<th scope="col" class="gt">Hours</th><th scope="col" class="gt">OT</th></tr></thead>
+    ${shown.length ? `<div class="gwrap"><table class="grid"><thead><tr><th scope="col" class="gn"><span>Crew</span></th>${addTh(-1, addDays(days[0], -1))}${head}${addTh(1, addDays(days[days.length - 1], 1))}<th scope="col" class="gt h">Hours</th><th scope="col" class="gt">OT</th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><th scope="row" class="gn">Logged</th>${pad1}${foot}${pad1}<td class="gt">${fmtH(allH)}</td><td class="gt">${allOt}</td></tr></tfoot></table></div>
+      <tfoot><tr><th scope="row" class="gn"><span>Logged</span></th>${pad1}${foot}${pad1}<td class="gt h">${fmtH(allH)}</td><td class="gt">${allOt}</td></tr></tfoot></table></div>
     <div class="gleg"><span><i class="gc k">11<small>+1</small></i>in Airtable, with overtime</span><span><i class="gc y">10</i>draft, not pushed</span><span><i class="gc add">add</i>no hours yet</span><span><i class="gc off">·</i>not scheduled that day</span></div>`
       : (ask.length ? "" : `<div class="none">No crew positions on this show yet.</div>`)}
     ${ignored.length ? `<button class="fold" data-act="ignored" aria-expanded="${S.showIgnored}"><span>${ignored.length} ignored (marked Empty)</span>${IC.down}</button>${eh.ignored}` : ""}
