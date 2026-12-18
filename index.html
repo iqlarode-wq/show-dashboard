@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-03 r23 (r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
+<!-- build: 2026-12-18 r24 (r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -459,7 +459,7 @@
   #hoursBtn:hover, #pullBtn:hover { background: #FF7A33; }
   #updated { order: 1; } #pullBtn { order: 2; } #hoursBtn { order: 2; } #refreshBtn { order: 3; }
   #topbar #pullBtn { margin-right: -6px; }   /* r20: the two pills sit as a pair */
-  #hoursBtn::after, #pullBtn::after, #subnav a::after, .btn.pri[data-go]::after, .links a.hrs::after { content: ""; width: 20px; height: 10px; flex: none; background: currentColor;
+  #hoursBtn::after, #pullBtn::after, #subnav a::after, .btn.pri[data-go]::after, a.hrs::after { content: ""; width: 20px; height: 10px; flex: none; background: currentColor;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 5h18M15 1l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat; }
   .nav .cnt { background: var(--red); color: var(--ink); }
@@ -489,8 +489,10 @@
   .links { gap: 8px; }
   .links a, .links button { min-height: 38px; padding: 0 14px; border: 1.5px solid var(--line2); border-radius: 999px; font-weight: 500; }
   .links a:hover, .links button:hover { color: var(--text); border-color: var(--text); }
-  .links a.hrs { background: var(--accent); border-color: var(--accent); color: var(--ink); gap: 10px; }
-  .links a.hrs:hover { background: #FF7A33; border-color: #FF7A33; color: var(--ink); }
+  .lgo { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }   /* r24: this show's two pages are their own row, outside .links */
+  .lgo + .links { margin-top: 8px; }
+  a.hrs { display: inline-flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 14px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 14px; font-weight: 500; }
+  a.hrs:hover { background: #FF7A33; border-color: #FF7A33; color: var(--ink); }
   .links .lk { border: 1.5px solid var(--line2); border-radius: 999px; padding-right: 4px; }
   .links .lk a, .links .lk .ed { border: none; min-height: 35px; }
   .links .lk .ed { padding: 0 8px; }
@@ -516,7 +518,7 @@
   /* ════════ r22: easier to tap and to reach (design review 2026-12-03, proposal C) ════════
      Nothing here changes what the page says or checks. On a laptop with a mouse the only visible change is that Hours and
      Pull status come first in a show's row of links. */
-  .links .lgo, .links .lout { display: contents; }
+  .links .lout { display: contents; }
   .datebar .d { flex: 1 0 auto; }                         /* a date cell is never narrower than its own text ("Dec 3 · today") */
   /* Nothing you click is under 24 px, mouse or not: the small ones keep their look and an invisible ::after takes the click. */
   .fdel, .tkb { position: relative; }
@@ -551,8 +553,8 @@
     .datebar .v { font-size: 16px; }
     /* Links: this show's two pages on their own row; the outline links in one row that scrolls, running off the right edge so it shows there is more. */
     .links { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
-    .links .lgo { display: flex; gap: 8px; }
-    .links .lgo a { flex: 1; justify-content: space-between; }
+    .lgo { flex-wrap: nowrap; }
+    .lgo a { flex: 1; justify-content: space-between; min-height: 44px; }
     .links .lout { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-right: -18px; padding-right: 18px; }
     .links .lout::-webkit-scrollbar { display: none; }
     .links .lout > * { flex: none; white-space: nowrap; }
@@ -564,8 +566,7 @@
      Below: the two things that are not a size. */
   /* A wide window is usually a big screen read from further away. Draw the whole page larger there. zoom scales the layout too,
      so the reading column grows with the type; the page's height is divided by the same number so it still ends at the window's edge. */
-  @media (min-width: 1500px) { #app { zoom: 1.1; height: calc(100dvh / 1.1); } }
-  @media (min-width: 1900px) { #app { zoom: 1.2; height: calc(100dvh / 1.2); } }
+  /* r24: the fixed enlargement is gone (it spent a wide window on bigger type). "Large text" in the top bar does it on request: see the r24 block. */
   /* r22 made the timeline's show names reachable by keyboard, which also made them controls: 24 px with a mouse, and on a
      touch screen each timeline row and each line of "Next 14 days" is 44 px. */
   .tl .lab[data-go] { line-height: 24px; }
@@ -578,6 +579,105 @@
     .tl .trk .bar { top: 13px; }
     .tl .trk .tick { top: 18px; }
     .tl .trk .now { top: 0; bottom: 0; }
+  }
+
+  /* ════════ r24: the laptop layout (2026-12-18) ════════
+     From 1100 px wide the script sets body.wide (one matchMedia, WIDE in the script) and writes the wide markup: sections in
+     columns (.cols > .col) instead of one list. Everything here hangs off body.wide, so markup and CSS cannot disagree.
+     Under 1100 px nothing in this block applies except the three "plain block" lines. Checks, data and wording are untouched. */
+  .srow .sx { display: none; }
+  #dashTab, #bigBtn { display: none; }
+  body.wide.big #app { zoom: 1.15; height: calc(100dvh / 1.15); }
+
+  /* Top bar: where you are, then the two other pages, as one strip on the left */
+  body.wide #topbar { gap: 4px; padding-left: 20px; }
+  body.wide #topbar h1 { order: 0; margin-right: 14px; }
+  body.wide #dashTab { order: 1; display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 999px; background: var(--panel2); font-size: 14px; font-weight: 500; }
+  body.wide #topbar #hoursBtn, body.wide #topbar #pullBtn { order: 2; min-height: 32px; padding: 0 14px; margin: 0; background: none; color: var(--dim); }
+  body.wide #topbar #pullBtn { order: 3; }
+  body.wide #topbar #hoursBtn:hover, body.wide #topbar #pullBtn:hover { background: var(--panel2); color: var(--text); }
+  body.wide #hoursBtn::after, body.wide #pullBtn::after { display: none; }
+  body.wide #topStats { order: 4; } body.wide #updated { order: 5; margin-right: 8px; } body.wide #bigBtn { order: 6; } body.wide #refreshBtn { order: 7; }
+  body.wide #bigBtn { display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border: 1.5px solid var(--line2); border-radius: 999px; background: none; color: var(--dim); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  body.wide #bigBtn:hover { color: var(--text); border-color: var(--text); }
+  body.wide #bigBtn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+  /* Show list: the whole name, and when and where on the second line */
+  body.wide #list { width: 320px; }
+  body.wide #list .srow .s1 { align-items: flex-start; }
+  body.wide #list .srow .sp { margin-top: 7px; }
+  body.wide #list .srow .nm { white-space: normal; text-wrap: balance; }
+  body.wide #list .srow div.s2 { white-space: normal; }
+  body.wide #list .srow .sx { display: inline; }
+
+  /* The pane fills the window. Its own width (not the window's) decides two columns or three. */
+  body.wide #detail { container-type: inline-size; container-name: pane; }
+  body.wide #detail .inner { max-width: none; padding: 0 0 calc(40px + env(safe-area-inset-bottom)); }
+  body.wide #msg { padding: 50px 28px; }
+  body.wide .b-top, body.wide .sh-top { padding: 20px 28px 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  body.wide .rwarn { margin: 14px 28px 0; }
+  body.wide .b-hero, body.wide #shHero { padding: 0 28px; }
+  body.wide .b-hero .heroes, body.wide #shHero .heroes { margin-top: 0; border-top: none; }
+
+  /* Brief: one line when nothing needs you, the date beside it */
+  body.wide .b-top { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 24px; align-items: baseline; }
+  body.wide .bdate { grid-area: 1 / 2; display: block; white-space: nowrap; }
+  body.wide .bdate span + span:not(:empty)::before { content: " \00B7  "; }
+  body.wide .bhead { grid-area: 1 / 1; margin: 0; font-size: 40px; line-height: 1.1; }
+  body.wide .bhead.calm { font-size: 28px; letter-spacing: -.02em; line-height: 1.15; }
+  body.wide .bsub { grid-area: 2 / 1 / 3 / 3; margin-top: 6px; max-width: none; }
+
+  /* Show page: a compact header that stays put while the columns scroll */
+  body.wide .sh-top { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 24px; }
+  body.wide .sh-t { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-width: 0; }
+  body.wide .sh-h { order: 0; margin: 0; font-size: 28px; letter-spacing: -.02em; line-height: 1.15; }
+  body.wide .sh-k { order: 1; }
+  body.wide .sh-status { grid-area: 1 / 2; margin: 0; align-self: center; text-align: right; font-size: 14px; }
+  body.wide .sh-meta { grid-area: 2 / 1 / 3 / 3; margin-top: 4px; }
+  body.wide .datebar { grid-area: 3 / 1; border: none; margin: 12px 0 0; flex-wrap: wrap; gap: 6px 28px; overflow: visible; }
+  body.wide .datebar .d { flex: none; min-width: 0; padding: 0; }
+  body.wide .datebar .k { font-size: 12px; }
+  body.wide #wx { grid-area: 4 / 1; }
+  body.wide .links { grid-area: 5 / 1; margin: 12px 0 0; gap: 6px; }
+  body.wide .links a, body.wide .links button { min-height: 32px; padding: 0 12px; font-size: 13px; }
+  body.wide .links .lk a, body.wide .links .lk .ed { min-height: 29px; }
+  body.wide .links .lk .ed { padding: 0 8px; }
+  /* Hours and Pull status: the two pages opened most, large, on the right of the header */
+  body.wide .lgo { grid-area: 3 / 2 / 6 / 3; align-self: end; justify-content: flex-end; flex-wrap: nowrap; gap: 10px; margin: 0; }
+  body.wide .lgo a.hrs { min-height: 56px; padding: 0 30px; font-size: 18px; font-weight: 600; white-space: nowrap; }
+  body.wide .avbform { grid-area: 6 / 1 / 7 / 3; }
+
+  /* Sections in columns, open, each under a small label with its summary at the right */
+  body.wide .accs.cols { margin: 0; border-top: none; display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); }
+  body.wide .col { min-width: 0; padding: 4px 28px 26px; container-type: inline-size; }
+  body.wide .col + .col { border-left: 1px solid var(--line); }
+  /* A show page: two columns with My tasks, Files and PM notes under the left one; where the pane is wide enough those three get a third column */
+  body.wide .cols.three { grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: auto 1fr; }
+  body.wide .cols.three > .col:nth-child(1) { padding-bottom: 0; }
+  body.wide .cols.three > .col:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+  body.wide .cols.three .c3 { grid-column: 1; grid-row: 2; border-left: none; padding-top: 0; }
+  @container pane (min-width: 1250px) {
+    body.wide .cols.three { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr) minmax(0,.95fr); grid-template-rows: auto; }
+    body.wide .cols.three > .col:nth-child(1) { padding-bottom: 26px; }
+    body.wide .cols.three > .col:nth-child(2) { grid-row: auto; }
+    body.wide .cols.three .c3 { grid-column: 3; grid-row: 1; border-left: 1px solid var(--line); padding-top: 4px; }
+  }
+  body.wide .acc { border-bottom: none; scroll-margin-top: 12px; }
+  body.wide .acc-h { min-height: 0; padding: 18px 0 8px; gap: 10px; border-bottom: 1px solid var(--line); }
+  body.wide .acc-l { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+  body.wide .acc-h:hover .acc-l { color: var(--text); }
+  body.wide .acc.open .acc-s { opacity: 1; }
+  body.wide .acc-c { opacity: .7; }
+  body.wide .acc-c .ic { width: 12px; height: 12px; }
+  body.wide .acc-b { padding: 6px 0 4px; }
+  body.wide .tl { min-width: 0; grid-template-columns: 132px minmax(0,1fr); }
+  @container (max-width: 640px) { body.wide .tl .ax span:nth-child(even) { display: none; } }
+  /* Crew on one line each where the column has the room */
+  @container (min-width: 440px) {
+    body.wide .cr { grid-template-columns: minmax(0,1fr) 4.8em 6em auto; grid-template-areas: "n d s a" "x x x x"; gap: 2px 12px; padding: 8px 0; }
+    body.wide .cr.am { grid-template-areas: "n n n a"; }
+    body.wide .cr .dts { white-space: normal; }
+    body.wide .cr .st { text-align: left; }
   }
 </style>
 </head>
@@ -593,10 +693,12 @@
 <div id="app">
   <div id="topbar">
     <h1>SHOW OPS</h1>
+    <span id="dashTab" aria-current="page">Dashboard</span>
     <div id="topStats"></div>
     <a id="pullBtn" href="/pull">Pull</a>
     <a id="hoursBtn" href="/time">Hours</a>
     <span id="updated" role="status"></span>
+    <button id="bigBtn" aria-pressed="false" title="Draw the whole page larger">Large text</button>
     <button id="refreshBtn" aria-label="Refresh">↻</button>
   </div>
   <nav id="subnav" aria-label="Other pages"><a href="/pull">Pull status</a><a href="/time">Show hours</a></nav>
@@ -1130,14 +1232,30 @@ function crewRisk(s) {
 // ════════════════════════════════════════════════
 let _ui = {};
 try { _ui = JSON.parse(localStorage.getItem("ui_open") || "{}") || {}; } catch (e) { _ui = {}; }
-const isOpen = (id, def) => id in _ui ? !!_ui[id] : !!def;
+// r24: the laptop layout. WIDE follows one media query; the page's markup and body.wide both come from it.
+// On a wide window the sections sit in columns and these start open; what he opens or closes there is remembered
+// apart from the phone's choices (keys "w.<id>"), so neither layout inherits the other's folds.
+const WIDE_MQ = window.matchMedia("(min-width: 1100px)");
+let WIDE = WIDE_MQ.matches;
+const WIDE_OPEN = ["home.prog", "home.watch", "home.agenda", "home.timeline",
+  "show.watch", "show.ready", "show.infodoc", "show.crew", "show.tasks", "show.mail", "show.mtg", "show.files", "show.pm"];
+const uiKey = id => (WIDE && /^(home|show)\./.test(id) ? "w." : "") + id;
+function applyWide() {
+  let big = false;
+  try { big = localStorage.getItem("ui_big") === "1"; } catch (e) {}
+  document.body.classList.toggle("wide", WIDE);
+  document.body.classList.toggle("big", WIDE && big);
+  const b = document.getElementById("bigBtn");
+  if (b) b.setAttribute("aria-pressed", String(big));
+}
+const isOpen = (id, def) => { const k = uiKey(id); return k in _ui ? !!_ui[k] : (def !== undefined ? !!def : WIDE && WIDE_OPEN.includes(id)); };
 function setOpen(id, v) {
-  _ui[id] = v ? 1 : 0;
+  _ui[uiKey(id)] = v ? 1 : 0;
   try { localStorage.setItem("ui_open", JSON.stringify(_ui)); } catch (e) {}
 }
 // A row that opens: label on the left, a one-line summary on the right, the detail underneath.
 function acc(id, label, summary, body) {
-  const o = isOpen(id, false);
+  const o = isOpen(id);
   return `<section class="acc${o ? " open" : ""}" data-acc="${id}">
     <button class="acc-h" aria-expanded="${o}"><span class="acc-l">${label}</span><span class="acc-s" data-accs="${id}">${summary || ""}</span><span class="acc-c">${ic("chev")}</span></button>
     <div class="acc-b" data-accb="${id}"${o ? "" : " hidden"}>${body}</div>
@@ -1195,6 +1313,8 @@ function showRow(s, opts) {
   const k = showCounts(s.id);
   const checked = !!RADAR.t;
   const dot = st === "done" ? "" : k.n3 ? " s3" : (k.n2 || k.prog) ? " s2" : checked ? " s0" : "";
+  const when = fmtRange(s.tlStart, s.tlEnd);
+  const sx = when || s.city ? `<span class="sx">${esc([when, s.city].filter(Boolean).join(" · "))} · </span>` : "";
   const bits = [s.travel ? "Travel" : "Remote"];
   if (st === "done") bits.push(esc(agoTxt(s.tlEnd)) + (k.n1 ? " · tasks still open" : ""));
   else if (k.n3) bits.push(`<span class="hot">${k.n3} need${k.n3 === 1 ? "s" : ""} you</span>`);
@@ -1208,7 +1328,7 @@ function showRow(s, opts) {
     : `<button class="arch-btn" data-arch="${s.id}" title="Archive show" aria-label="Archive ${esc(s.title)}">✕</button><span class="wn${st === "live" ? " live" : ""}">${esc(whenTxt(s))}</span>`;
   return `<div class="srow${s.id === selectedId ? " sel" : ""}" data-id="${s.id}" tabindex="0" role="button" title="${esc(s.title)} · ${esc(fmtRange(s.tlStart, s.tlEnd))}">
     <div class="s1"><span class="sp${dot}"></span><span class="nm">${esc(shortTitle(s.title))}</span>${btn}</div>
-    <div class="s2">${bits.join(" · ")}</div>
+    <div class="s2">${sx}${bits.join(" · ")}</div>
   </div>`;
 }
 function showGroups() {
@@ -1358,7 +1478,7 @@ function renderDetail() {
 
   // ── Emails ──
   const gmailQ = encodeURIComponent('"' + (s.quote || s.title) + '"');
-  const mailRows = s.mailMeta.map(m =>
+  const mailEach = s.mailMeta.map(m =>
     `<div class="mail" data-mail="${m.id}">
        <div class="hd" tabindex="0" role="button">
          <span class="from">${esc(m.from)}</span>
@@ -1367,7 +1487,11 @@ function renderDetail() {
        </div>
        <div class="to"></div>
        <div class="body"></div>
-     </div>`).join("");
+     </div>`);
+  // r24: the wide page shows this section open, so it lists the latest MAIL_TOP and folds the rest
+  const mailRows = WIDE && mailEach.length > MAIL_TOP
+    ? mailEach.slice(0, MAIL_TOP).join("") + fold("mail-" + s.id, `${mailEach.length - MAIL_TOP} earlier`, mailEach.slice(MAIL_TOP).join(""), false)
+    : mailEach.join("");
   const nNew = newMailCount(s);
   const mailSum = s.mailTotal
     ? `${s.mailTotal}${s.mailMeta[0] && s.mailMeta[0].date ? " · last " + esc(agoTxt(s.mailMeta[0].date)) : ""}${nNew ? ` · <span class="new">${nNew} new</span>` : ""}`
@@ -1385,7 +1509,7 @@ function renderDetail() {
         : `<button class="add" id="avbEdit">${ic("edit")} Add AV Binder link</button>`)
     + `<a href="https://airtable.com/${BASE}/${EVENTS_TBL}/${s.id}" target="_blank" rel="noopener">Airtable <span class="arr">↗</span></a>`
     + `<button id="icsBtn">${ic("cal")} Add to calendar</button>`;
-  const linkBtns = `<div class="lgo">${linkPri}</div><div class="lout">${linkSec}</div>`;
+  const linkBtns = `<div class="lout">${linkSec}</div>`;
   const avbForm = `<form id="avbForm" class="avbform" hidden autocomplete="off"><input id="avbUrl" type="text" inputmode="url" spellcheck="false" placeholder="Paste the AV Binder link (https://…)" value="${esc(s.links["AV Binder"] || "")}"><button class="btn" type="submit" id="avbSave">Save to Airtable</button><button class="btn ghost" type="button" id="avbCancel">Cancel</button><span class="msg" id="avbMsg"></span></form>`;
 
   const mapsQ = encodeURIComponent([s.venue, s.address].filter(Boolean).join(", "));
@@ -1409,9 +1533,32 @@ function renderDetail() {
     : `<span>${esc(countdownTxt(s))}</span>`;
   const pf = preflight(s);
 
+  // r24: the sections by id, so the narrow page lists them in one order and the wide page sets them in columns.
+  const A = {
+    watch: acc("show.watch", "On watch", showWatchSum(s), showWatchHtml(s)),
+    ready: acc("show.ready", "Readiness", pf.sum, pf.html),
+    infodoc: acc("show.infodoc", "InfoDoc", `<span id="idSum">${infodocSumQuick(s)}</span>`, `<div id="idBody"><div class="none">Checking…</div></div>`),
+    crew: acc("show.crew", "Crew", crewSummary(s), amRow + crewRows),
+    tasks: acc("show.tasks", "My tasks", `<span id="tasksSum">${tasksSummary(s)}</span>`, `<div id="tasksBody"></div>`),
+    mail: acc("show.mail", "Emails", mailSum, `<div id="mailList">${mailRows || '<div class="none">No emails linked in Airtable.</div>'}</div>
+        <div class="mailfoot"><a href="https://mail.google.com/mail/u/0/#search/${gmailQ}" target="_blank" rel="noopener">Search in Gmail ↗</a></div>`),
+    mtg: acc("show.mtg", "Notes", mtgSum, mtgs.length ? mtgRows : '<div class="none">No notes matched to this show yet. The notes sync pulls from Granola.</div>'),
+    files: acc("show.files", "Files", `<span id="filesSum"></span>`, `<div class="barrow"><button class="btn" id="uploadBtn">${ic("up")} Upload</button><span id="fileMsg" class="src"></span><input id="fileInput" type="file" multiple style="display:none"></div>
+        <div id="filesList"><div class="none">Loading files…</div></div>`),
+    pm: acc("show.pm", "PM notes", pmFirst ? esc(pmFirst.length > 70 ? pmFirst.slice(0, 68) + "…" : pmFirst) : s.clientNotes ? "client notes only" : "none", notesBody)
+  };
+  const heroDiv = `<div id="shHero">${showHeroesHtml(s)}</div>`;
+  const accsHtml = WIDE
+    ? `<div class="accs cols three"><div class="col">${A.watch}${A.ready}${A.infodoc}</div><div class="col">${A.crew}${A.mail}${A.mtg}</div><div class="col c3">${A.tasks}${A.files}${A.pm}</div></div>`
+    : `<div class="accs">${A.watch}${A.ready}${A.infodoc}${A.crew}${A.tasks}${A.mail}${A.mtg}${A.files}${A.pm}</div>`;
+
+  // On the wide page .sh-top is the header that stays put, so the red items sit under it; on the narrow page they keep their place above the dates.
   el.innerHTML = `
+    <div class="sh-top">
+    <div class="sh-t">
     <div class="sh-k"><span class="tag ${s.travel ? "travel" : "remote"}">${s.travel ? "TRAVEL" : s.remoteOverride ? "REMOTE OVERSIGHT" : "REMOTE"}</span>${kick}</div>
     <h2 class="sh-h">${esc(shortTitle(s.title))}</h2>
+    </div>
     <div class="sh-meta">
       <span>${esc(s.title)}</span>
       ${s.quote ? `<span>Quote ${esc(s.quote)}</span>` : ""}
@@ -1420,25 +1567,15 @@ function renderDetail() {
       ${s.venue ? `<span><a class="vlink" href="https://maps.google.com/?q=${mapsQ}" target="_blank" rel="noopener">${esc(s.venue)}</a>${s.cityState ? ", " + esc(s.cityState) : ""}</span>` : ""}
     </div>
     <p class="sh-status" id="shStatus">${showStatusHtml(s)}</p>
-    <div id="shHero">${showHeroesHtml(s)}</div>
+    ${WIDE ? "" : heroDiv}
 
     <div class="datebar">${dateCells || '<div class="d"><div class="k">Dates</div><div class="v">TBD</div></div>'}</div>
     <div id="wx"></div>
+    <div class="lgo">${linkPri}</div>
     <div class="links">${linkBtns}</div>${avbForm}
-
-    <div class="accs">
-      ${acc("show.watch", "On watch", showWatchSum(s), showWatchHtml(s))}
-      ${acc("show.ready", "Readiness", pf.sum, pf.html)}
-      ${acc("show.infodoc", "InfoDoc", `<span id="idSum">${infodocSumQuick(s)}</span>`, `<div id="idBody"><div class="none">Checking…</div></div>`)}
-      ${acc("show.crew", "Crew", crewSummary(s), amRow + crewRows)}
-      ${acc("show.tasks", "My tasks", `<span id="tasksSum">${tasksSummary(s)}</span>`, `<div id="tasksBody"></div>`)}
-      ${acc("show.mail", "Emails", mailSum, `<div id="mailList">${mailRows || '<div class="none">No emails linked in Airtable.</div>'}</div>
-        <div class="mailfoot"><a href="https://mail.google.com/mail/u/0/#search/${gmailQ}" target="_blank" rel="noopener">Search in Gmail ↗</a></div>`)}
-      ${acc("show.mtg", "Notes", mtgSum, mtgs.length ? mtgRows : '<div class="none">No notes matched to this show yet. The notes sync pulls from Granola.</div>')}
-      ${acc("show.files", "Files", `<span id="filesSum"></span>`, `<div class="barrow"><button class="btn" id="uploadBtn">${ic("up")} Upload</button><span id="fileMsg" class="src"></span><input id="fileInput" type="file" multiple style="display:none"></div>
-        <div id="filesList"><div class="none">Loading files…</div></div>`)}
-      ${acc("show.pm", "PM notes", pmFirst ? esc(pmFirst.length > 70 ? pmFirst.slice(0, 68) + "…" : pmFirst) : s.clientNotes ? "client notes only" : "none", notesBody)}
-    </div>`;
+    </div>
+    ${WIDE ? heroDiv : ""}
+    ${accsHtml}`;
 
   el.querySelectorAll(".mail .hd").forEach(hd => {
     const open = () => toggleMail(s, hd.parentElement);
@@ -2391,36 +2528,43 @@ function renderRadarHome(el) {
   const travelN = g.active.filter(s => s.travel).length;
   const last = g.active.reduce((m, s) => s.tlEnd && (!m || s.tlEnd > m) ? s.tlEnd : m, null);
   const lines = arr => arr.map(c => catchLine(c, true)).join("");
-  const rows = [];
+  const rows = [];   // r24: each row is [column, html]; the wide page puts "L" rows left and "R" rows right
+  const row = (side, html) => rows.push([side, html]);
   if (SHOWS.length) {
     if (prog.length) {
       const lastNote = prog.map(c => { const n = (FLAGS[c.key].notes || []); return n[n.length - 1]; }).filter(Boolean).sort((a, b) => b.t - a.t)[0];
-      rows.push(acc("home.prog", "In progress", `${prog.length}${lastNote ? " · latest note " + esc(dayStamp(lastNote.t)) : ""}`, lines(prog)));
+      row("L", acc("home.prog", "In progress", `${prog.length}${lastNote ? " · latest note " + esc(dayStamp(lastNote.t)) : ""}`, lines(prog)));
     }
-    rows.push(acc("home.watch", "On watch", g2.length ? `${g2.length} across ${nShows2} show${nShows2 === 1 ? "" : "s"}` : "nothing",
+    row("L", acc("home.watch", "On watch", g2.length ? `${g2.length} across ${nShows2} show${nShows2 === 1 ? "" : "s"}` : "nothing",
       groupedLines(g2) || `<div class="none">Nothing to watch.</div>`));
-    rows.push(acc("home.agenda", "Next 14 days", ag.length ? `${ag.length} date${ag.length === 1 ? "" : "s"}${next ? " · next: " + esc(next) : ""}` : "nothing scheduled", agendaHtml(14)));
-    rows.push(acc("home.timeline", "Run of show", `${nAct} active${travelN ? ` · you travel on ${travelN}` : ""}${last ? " · through " + esc(fmtD(last)) : ""}`,
+    row("R", acc("home.agenda", "Next 14 days", ag.length ? `${ag.length} date${ag.length === 1 ? "" : "s"}${next ? " · next: " + esc(next) : ""}` : "nothing scheduled", agendaHtml(14)));
+    row("R", acc("home.timeline", "Run of show", `${nAct} active${travelN ? ` · you travel on ${travelN}` : ""}${last ? " · through " + esc(fmtD(last)) : ""}`,
       `<div class="tlwrap">${timelineHtml()}</div><div class="tlkey"><span><i class="k-t"></i>you travel</span><span><i class="k-r"></i>remote</span><span><i class="k-d"></i>show days</span><span><i class="k-s"></i>booth ships</span></div>`));
-    if (g1.length) rows.push(acc("home.fyi", "FYI", `${g1.length} low-priority`, groupedLines(g1)));
+    if (g1.length) row("L", acc("home.fyi", "FYI", `${g1.length} low-priority`, groupedLines(g1)));
     if (snz.length) {
       const soon = snz.map(c => FLAGS[c.key].until).sort((a, b) => a - b)[0];
-      rows.push(acc("home.snz", "Snoozed", `${snz.length} · next back ${esc(dayStamp(soon))}`, lines(snz.slice().sort((a, b) => FLAGS[a.key].until - FLAGS[b.key].until))));
+      row("L", acc("home.snz", "Snoozed", `${snz.length} · next back ${esc(dayStamp(soon))}`, lines(snz.slice().sort((a, b) => FLAGS[a.key].until - FLAGS[b.key].until))));
     }
-    if (res.length) rows.push(acc("home.ack", "Resolved", `${res.length} · back only if the facts change`, lines(res)));
-    rows.push(acc("home.about", "What gets checked", "on every load",
+    if (res.length) row("L", acc("home.ack", "Resolved", `${res.length} · back only if the facts change`, lines(res)));
+    row("R", acc("home.about", "What gets checked", "on every load",
       `<p class="about">RentalWorks dates against Airtable. Crew status. The same crew's bookings on other shows. Milestones that land while you're away. Flight and hotel notes. InfoDoc. Drawings. Your tasks. What was said on calls against what Airtable says. Gaps in logged email.</p>
        <p class="about" style="margin-top:8px">Red needs a decision from you. Amber is worth a look. <b>Resolve</b> clears an item; it only comes back if the facts behind it change. <b>Snooze</b> hides it for a day, a week or a month. <b>In progress</b> takes it off the "needs you" count and keeps it in view with your note, which is also added to the show's PM notes in Airtable. These choices follow you between phone and laptop.</p>`));
   }
 
+  const side = k => rows.filter(r => r[0] === k).map(r => r[1]).join("");
+  const accsHtml = !rows.length ? ""
+    : WIDE ? `<div class="accs cols"><div class="col">${side("L")}</div><div class="col">${side("R")}</div></div>`
+    : `<div class="accs">${rows.map(r => r[1]).join("")}</div>`;
   el.innerHTML = `
+    <div class="b-top">
     <div class="bdate"><span>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</span><span>${checked}</span></div>
-    <h2 class="bhead">${head}</h2>
+    <h2 class="bhead${g3.length ? "" : " calm"}">${head}</h2>
     <p class="bsub">${sub}</p>
+    </div>
     ${warn}
-    ${heroesHtml(g3, true, "h-more")}
+    <div class="b-hero">${heroesHtml(g3, true, "h-more")}</div>
     <div class="only-m"><div class="secl">Shows</div><div class="mshows" id="mShows"></div></div>
-    ${rows.length ? `<div class="accs">${rows.join("")}</div>` : ""}`;
+    ${accsHtml}`;
   const m = document.getElementById("mShows");
   m.innerHTML = showListHtml("m"); wireShowList(m);
   wireAcc(el);
@@ -2437,9 +2581,19 @@ function tasksSummary(s) {
   const bits = [];
   if (past) bits.push(`<span class="hot">${past} past due</span>`);
   if (week) bits.push(`<span class="warm">${week} this week</span>`);
+  if (rows && rows.length) {
+    const nowN = rows.filter(r => taskIsOpen(r) && taskIsNow(r)).length;
+    if (nowN) bits.push(`${nowN} due by ${esc(fmtD(taskHorizon()))}`);
+  }
   if (rows) bits.push(rows.length ? `${rows.filter(taskIsOpen).length} open of ${rows.length}` : "none assigned");
   return bits.join(" · ") || (RADAR.t ? "nothing due" : "");
 }
+
+// r24: the list opens on what is past due or due within TASK_DAYS; later and undated tasks wait in a fold under their group.
+const TASK_DAYS = 14;
+const MAIL_TOP = 6;
+function taskHorizon() { const d = today0(); d.setDate(d.getDate() + TASK_DAYS); return d; }
+function taskIsNow(r) { const d = parseDate(r.due); return !!d && d <= taskHorizon(); }
 
 async function loadTasks(s, force) {
   if (!force && taskCache[s.id]) return taskCache[s.id];
@@ -2471,12 +2625,16 @@ function renderTasks(s) {
   if (!rows.length) { body.innerHTML = '<div class="none">No tasks assigned to you on this show.</div>'; return; }
   const rank = c => { const i = TASK_CAT_ORDER.indexOf(c); return i < 0 ? 9 : i; };
   const cats = [...new Set(rows.map(r => r.cat))].sort((a, b) => rank(a) - rank(b));
-  body.innerHTML = cats.map(cat => {
+  const anyNow = rows.some(r => taskIsOpen(r) && taskIsNow(r));
+  body.innerHTML = (anyNow ? "" : `<div class="none">Nothing due in the next ${TASK_DAYS} days.</div>`) + cats.map(cat => {
     const rs = rows.filter(r => r.cat === cat).sort((a, b) =>
       (taskIsOpen(b) - taskIsOpen(a)) || ((+parseDate(a.due) || 9e15) - (+parseDate(b.due) || 9e15)) || (a.order - b.order) || a.name.localeCompare(b.name));
     const op = rs.filter(taskIsOpen), cl = rs.filter(r => !taskIsOpen(r));
+    const nowT = op.filter(taskIsNow), later = op.filter(r => !taskIsNow(r));
+    const firstLater = later.map(r => parseDate(r.due)).filter(Boolean).sort((a, b) => a - b)[0];
     return `<div class="tkcat"><span>${esc(TASK_CATS[cat] || "Other")}</span><span class="n">${op.length} open</span>${op.length ? `<button class="tkall" data-cat="${esc(cat)}" data-n="${op.length}">Mark all done</button>` : ""}</div>` +
-      op.map(taskHtml).join("") +
+      nowT.map(taskHtml).join("") +
+      (later.length ? fold("tkl-" + s.id + "-" + cat, `${later.length} later${firstLater ? " (" + esc(fmtD(firstLater)) + " onward)" : ""}`, later.map(taskHtml).join(""), false) : "") +
       (cl.length ? fold("tk-" + s.id + "-" + cat, `${cl.length} closed`, cl.map(taskHtml).join(""), false) : "");
   }).join("") + `<div class="tkfoot" id="tkMsg">Tap a circle to set a status. Changes save straight to Airtable.</div>`;
   body.querySelectorAll("details[data-fold]").forEach(d => d.addEventListener("toggle", () => { foldOpen[d.dataset.fold] = d.open; }));
@@ -3196,7 +3354,22 @@ async function tryPin() {
 document.getElementById("pinBtn").addEventListener("click", tryPin);
 document.getElementById("pinInput").addEventListener("keydown", e => { if (e.key === "Enter") tryPin(); });
 document.getElementById("refreshBtn").addEventListener("click", loadAll);
+// r24: every fold-out remembers whether it is open (toggle does not bubble, so this listens on the way down)
+document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.fold) foldOpen[d.dataset.fold] = d.open; }, true);
 document.getElementById("backBtn").addEventListener("click", () => selectShow("radar"));
+// r24: Large text (wide windows only) and the switch between the wide and the narrow page when the window is resized.
+document.getElementById("bigBtn").addEventListener("click", () => {
+  let big = false;
+  try { big = localStorage.getItem("ui_big") === "1"; localStorage.setItem("ui_big", big ? "0" : "1"); } catch (e) {}
+  applyWide();
+});
+WIDE_MQ.addEventListener("change", e => {
+  if (e.matches === WIDE) return;
+  if (notesEditing() || flagEditing()) return;      // do not pull the page out from under typing; the next repaint picks it up
+  WIDE = e.matches; applyWide();
+  if (RAW) renderDetail();
+});
+applyWide();
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && lastLoad && Date.now() - lastLoad > 10 * 60 * 1000) loadAll();
 });
