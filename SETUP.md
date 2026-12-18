@@ -71,6 +71,8 @@ Each show has a "My tasks" panel (lazy-loaded). Tapping a circle sets Task Statu
 
 ## Show Hours (t1.3 live 2026-11-14)
 
+**t1.7 (built 2026-12-18; see the Show Hours `HANDOFF.md` for whether it is live).** Page only. From 1100 px wide the day list is a crew by day grid of the whole show (`renderGrid`, `gridCell`, `WIDE_MQ`), hours are entered in a panel beside it, and saving a new entry steps to the next person with no hours that day (`nextEmpty`). Phone unchanged. Backup `time.html.bak-2026-12-18-t1.6`.
+
 **t1.6 (built 2026-12-17; see the Show Hours `HANDOFF.md` for whether it is live).** Page only. Travel day button on the hours screen: 8:00 AM to 6:00 PM with "Travel Day" first in Notes (Time Tracking has no type field; `isTravel` reads it back). A plus at each end of the day tabs adds a day outside the show dates (`localStorage tt_x_<eventId>`, this device only). Backup: `time.html.bak-2026-12-17-t1.5`.
 
 **t1.5 (built 2026-12-17; see the Show Hours `HANDOFF.md` for whether it is live).** Page only, no worker change. Start and End are half-hour scroll wheels (`wheelHtml`, `wheelSet`, `placeWheels`), and a new entry opens on 8:00 AM to 6:00 PM (`DEF_START`, `DEF_END`). A time off the half hour that a record already holds stays on its wheel until Iq scrolls away. Every day tab shows logged over scheduled and a strip under the tabs lists past days still missing hours (`dayStatus`). To go back: `cp time.html.bak-2026-12-17-t1.4 time.html`, then push.

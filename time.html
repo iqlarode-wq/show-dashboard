@@ -11,7 +11,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Show Hours</title>
-<!-- build: 2026-12-17 t1.6 (t1.5, and: a Travel day button sets 8:00 AM to 6:00 PM and writes "Travel Day" into the Airtable note; a plus at each end of the day tabs adds a day before or after the show dates) -->
+<!-- build: 2026-12-18 t1.7 (t1.6, and: from 1100 px wide the day list becomes a crew by day grid of the whole show, hours are entered in a panel beside it, and saving steps to the next person with no hours that day; the phone is unchanged) -->
+<!-- t1.6 was: (t1.5, and: a Travel day button sets 8:00 AM to 6:00 PM and writes "Travel Day" into the Airtable note; a plus at each end of the day tabs adds a day before or after the show dates) -->
 <!-- t1.5 was: (t1.4, and: start and end are picked on half-hour wheels that open on 8:00 AM to 6:00 PM; every day tab says how many of its crew are logged, and a strip under the tabs lists the days still missing hours) -->
 <style>
   /* One flat colour per screen: orange = the day, coral = one person's hours, black = review before pushing, red = overtime.
@@ -166,6 +167,47 @@
   .gaps .gs::-webkit-scrollbar { display: none; }
   .gap { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #FFFFFF; color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
   .gaps.ok { gap: 8px; padding: 14px 20px; }
+
+  /* t1.7: laptop (1100 px and wider). The whole show as a crew by day grid; one person's hours open in a panel on the right.
+     body.wide is set by render() only on the day and hours screens. Nothing here applies on the phone. */
+  body.wide #app { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .gpane { min-width: 0; min-height: 100dvh; display: flex; flex-direction: column; }
+  .gpane .top { padding-left: 24px; padding-right: 32px; }
+  .ghead { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 4px 32px 18px 32px; }
+  .ghead .head { padding: 0; min-width: 0; }
+  .ghead .mini { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+  .gpane .xday, .gpane .info, .gpane .askh, .gpane .row, .gpane .fold { padding-left: 32px; padding-right: 32px; }
+  .gwrap { overflow-x: auto; padding: 0 32px; }
+  .grid { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .grid th, .grid td { padding: 0; border-bottom: 1px solid var(--line); text-align: center; font-weight: 400; white-space: nowrap; }
+  .grid thead th { vertical-align: bottom; }
+  .grid .gn { position: sticky; left: 0; z-index: 1; background: var(--bg); text-align: left; padding: 0 20px 0 0; min-width: 200px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 500; }
+  .grid .gn small { margin-left: 8px; font-size: 12px; font-weight: 400; }
+  .grid thead .gn, .grid tfoot .gn { font-size: 13px; }
+  .gd { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 100%; min-width: 76px; min-height: 52px; padding: 6px 4px 8px 4px; font-size: 14px; border-bottom: 2px solid transparent; }
+  .gd small { font-size: 12px; min-height: 16px; }
+  .gd[aria-current="true"] { font-weight: 700; border-bottom-color: #FFFFFF; }
+  .gd.add { min-width: 44px; justify-content: center; opacity: .85; }
+  .gd.add svg { width: 14px; height: 14px; }
+  .grid td.gx { padding: 6px 4px; }
+  .gc { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; height: 34px; padding: 0 10px; border-radius: 17px; font-size: 14px; font-weight: 500; border: 1.5px solid transparent; }
+  .gc small { font-size: 12px; }
+  .gc.k { background: var(--black); color: #FFFFFF; }
+  .gc.y { background: var(--yellow); color: var(--ink); }
+  .gc.w { background: #FFFFFF; color: var(--ink); }
+  .gc.add { border: 1.5px dashed #FFFFFF; color: #FFFFFF; }
+  .gc.off { color: var(--fg); opacity: .55; }
+  .gc.off:hover, .gc.add:hover { border: 1.5px solid #FFFFFF; opacity: 1; }
+  .gc[aria-current="true"] { outline: 3px solid #FFFFFF; outline-offset: 2px; }
+  .grid .gt { min-width: 64px; padding: 0 10px; font-size: 14px; font-weight: 700; border-left: 1px solid var(--line); }
+  .grid tfoot td, .grid tfoot th { height: 44px; font-size: 13px; font-weight: 500; }
+  .grid tfoot .part { font-weight: 700; }
+  .grid tfoot .later { opacity: .6; }
+  .gleg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 16px 32px 24px 32px; font-size: 13px; }
+  .gleg span { display: inline-flex; align-items: center; gap: 8px; }
+  .gleg .gc { min-width: 44px; height: 26px; font-size: 12px; font-style: normal; cursor: default; }
+  .gpane .bar { padding-left: 32px; padding-right: 32px; }
+  .epane { --bg: #E7524C; width: 420px; position: sticky; top: 0; height: 100dvh; overflow-y: auto; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); }
 
   #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 20px; background: #FFFFFF; color: var(--ink); font-size: 13px; font-weight: 500; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 50; }
   .gate { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 20px; }
@@ -341,6 +383,9 @@ const xkey = () => "tt_x_" + S.eventId;         // t1.6: days Iq added before or
 const ckey = () => "tt_cache_" + S.eventId;
 const chkey = () => "tt_c_" + S.eventId;
 const K = (posId, day) => posId + "|" + day;
+// t1.7: on a wide window the day list is a crew by day grid and the hours screen is a panel beside it.
+const WIDE_MQ = window.matchMedia("(min-width: 1100px)");
+const wide = () => WIDE_MQ.matches;
 
 // ════════════════════════════════════════════════
 // DATA LOAD
@@ -630,6 +675,16 @@ function setScreen(name) {
 function render() {
   setScreen(S.screen);
   const fn = { gate: renderGate, shows: renderShows, archive: renderArchive, day: renderDay, entry: renderEntry, review: renderReview, ot: renderOt }[S.screen];
+  const grid = wide() && S.loaded && (S.screen === "day" || S.screen === "entry");
+  document.body.classList.toggle("wide", grid);
+  if (grid) {   // t1.7: the grid stays put and orange; the hours panel sits beside it
+    setScreen("day");
+    const old = document.querySelector(".gwrap"), left = old ? old.scrollLeft : 0;
+    app().innerHTML = `<div class="gpane">${renderGrid()}</div>` + (S.screen === "entry" ? `<aside class="epane" aria-label="Enter hours">${renderEntry()}</aside>` : "");
+    const now = document.querySelector(".gwrap"); if (now) now.scrollLeft = left;
+    if (S.screen === "entry") placeWheels();
+    return;
+  }
   app().innerHTML = fn();
   if (S.screen === "entry") placeWheels();
   if (S.screen === "day") { const cur = document.querySelector('.tab[aria-current="true"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest", inline: "center" }); }
@@ -639,7 +694,7 @@ function go(screen, replace) {
   const st = { screen, day: S.day, editKey: S.editKey };
   if (replace) history.replaceState(st, ""); else history.pushState(st, "");
   render();
-  window.scrollTo(0, 0);
+  if (!(wide() && screen === "entry")) window.scrollTo(0, 0);
 }
 let toastTimer = 0;
 function toast(msg) {
@@ -758,6 +813,83 @@ function otTotals() {
   return { ot, client, unbilled, inAir, inDraft, items };
 }
 
+// ── t1.7: the laptop grid. Every tracked person down the side, every day across, one cell per person per day. ──
+function nextEmpty(posId, day) {   // the next person down the grid with no hours that day
+  const list = S.crew.filter(c => !c.staff && tracked(c) && listed(c, day));
+  const i = list.findIndex(c => c.id === posId);
+  return list.slice(i + 1).concat(list.slice(0, Math.max(i, 0))).find(c => c.id !== posId && cell(c.id, day).kind === "none") || null;
+}
+function gridCell(c, d) {
+  const x = cell(c.id, d), on = tracked(c) && listed(c, d);
+  const who = `${c.name}, ${fmtDay(d, "long")}`;
+  const cur = S.screen === "entry" && S.editKey === x.k ? ' aria-current="true"' : "";
+  if (x.kind === "none") {
+    const say = on ? "no hours yet, add hours" : "not scheduled this day, add hours";
+    return `<button class="gc ${on ? "add" : "off"}" data-act="edit" data-k="${x.k}" aria-label="${esc(who + ": " + say)}" title="${esc(say)}"${cur}>${on ? "add" : "·"}</button>`;
+  }
+  const state = { draft: "draft, not pushed", edit: "edited, not pushed", air: "in Airtable", dup: "draft left alone, Airtable already has hours" }[x.kind];
+  const say = `${isTravel(x.n) ? "travel day, " : ""}${hoursTxt(x.cnt)}, ${fmtRange(x.s, x.e)}, ${state}`;
+  const txt = x.kind === "dup" ? "held" : isTravel(x.n) && x.cnt.h === 10 ? "Travel" : fmtH(x.cnt.h) + (x.cnt.ot ? `<small>+${x.cnt.ot}</small>` : "");
+  return `<button class="gc ${x.kind === "air" ? "k" : x.kind === "dup" ? "w" : "y"}" data-act="edit" data-k="${x.k}" aria-label="${esc(who + ": " + say)}" title="${esc(say)}"${cur}>${txt}</button>`;
+}
+function renderGrid() {
+  const day = S.day, days = dayList(), today = todayYmd();
+  const crew = S.crew.filter(c => !c.staff), staff = S.crew.filter(c => c.staff);
+  const any = c => days.some(d => cell(c.id, d).kind !== "none");
+  const rows = crew.filter(c => tracked(c) || any(c));
+  const ask = crew.filter(c => c.empty && !choiceOf(c) && !rows.includes(c));
+  const ignored = crew.filter(c => c.empty && choiceOf(c) === "ignore" && !rows.includes(c));
+  const eh = emptyHtml(ask, ignored);
+  const shown = rows.concat(S.showStaff ? staff : []);
+  const room = S.extra.length < MAX_EXTRA;
+  const addTh = (dir, d) => room ? `<th><button class="gd add" data-act="addday" data-day="${d}" aria-label="Add ${esc(fmtDay(d, "long"))}, the day ${dir < 0 ? "before" : "after"}">${IC.plus}</button></th>` : "";
+  const pad1 = room ? "<td></td>" : "";
+  const head = days.map(d => `<th scope="col"><button class="gd" data-act="day" data-day="${d}"${d === day ? ' aria-current="true"' : ""}><span>${esc(fmtDay(d, "tab"))}</span><small>${esc(d === today ? "Today" : isExtra(d) ? "Added" : dayLabel(d))}</small></button></th>`).join("");
+  let allH = 0, allOt = 0;
+  const body = shown.map(c => {
+    let h = 0, ot = 0;
+    for (const d of days) { const x = cell(c.id, d); if (x.kind !== "none" && x.kind !== "dup") { h += x.cnt.h; ot += x.cnt.ot; } }
+    allH += h; allOt += ot;
+    const bits = [c.role || "Crew"]; if (c.status && !/^confirmed$/i.test(c.status)) bits.push(c.status);
+    return `<tr><th scope="row" class="gn">${esc(c.name)}<small>${esc(bits.join(" · "))}</small></th>${pad1}${days.map(d => `<td class="gx">${gridCell(c, d)}</td>`).join("")}${pad1}<td class="gt">${fmtH(h)}</td><td class="gt">${ot}</td></tr>`;
+  }).join("");
+  const foot = days.map(d => { const st = dayStatus(d); return `<td class="${!st.need ? "" : !st.left ? "full" : st.due ? "part" : "later"}">${st.need ? `${st.done}/${st.need}` : ""}</td>`; }).join("");
+  const gapDays = days.filter(d => { const st = dayStatus(d); return st.due && st.need && st.left; });
+  const o = otTotals(), pend = pendingCells();
+  const pendH = pend.reduce((a, c) => a + c.cnt.h, 0), pendOt = pend.reduce((a, c) => a + c.cnt.ot, 0);
+  const dayCells = S.crew.map(c => cell(c.id, day)).filter(x => x.kind !== "none").length;
+  const xHtml = isExtra(day) ? `<div class="xday"><span>${esc(fmtDay(day, "long"))} is an added day. Not in Airtable's show dates.</span>${dayCells ? "" : `<button class="txtbtn" data-act="dropday">Remove day</button>`}</div>` : "";
+  const span = S.ev.start && S.ev.end ? `${fmtDay(S.ev.start)} to ${fmtDay(S.ev.end)}` : "";
+  const miss = gapDays.length ? `${gapDays.length} day${gapDays.length > 1 ? "s" : ""} missing hours` : days.some(d => { const st = dayStatus(d); return st.due && st.need; }) ? "every day through today has hours for everyone" : "";
+  return `<div class="top"><a class="back" href="?">${IC.back}<span>Shows</span></a><span class="stat" id="stat">${esc(statTxt())}</span></div>
+    <div class="ghead"><div class="head"><h1 class="sm">${esc(S.ev.short)}</h1><div class="sub" id="gsub">${esc([span, miss].filter(Boolean).join(" · "))}</div></div>
+      <button class="mini o" data-act="ot">Overtime this show: ${o.ot} h${o.unbilled ? `, ${o.unbilled} not billed` : ""} ${IC.arrow}</button></div>
+    ${xHtml}
+    ${S.loadErr ? `<div class="info">${esc(S.loadErr)}</div>` : ""}
+    ${eh.ask}
+    ${shown.length ? `<div class="gwrap"><table class="grid"><thead><tr><th scope="col" class="gn">Crew</th>${addTh(-1, addDays(days[0], -1))}${head}${addTh(1, addDays(days[days.length - 1], 1))}<th scope="col" class="gt">Hours</th><th scope="col" class="gt">OT</th></tr></thead>
+      <tbody>${body}</tbody>
+      <tfoot><tr><th scope="row" class="gn">Logged</th>${pad1}${foot}${pad1}<td class="gt">${fmtH(allH)}</td><td class="gt">${allOt}</td></tr></tfoot></table></div>
+    <div class="gleg"><span><i class="gc k">11<small>+1</small></i>in Airtable, with overtime</span><span><i class="gc y">10</i>draft, not pushed</span><span><i class="gc add">add</i>no hours yet</span><span><i class="gc off">·</i>not scheduled that day</span></div>`
+      : (ask.length ? "" : `<div class="none">No crew positions on this show yet.</div>`)}
+    ${ignored.length ? `<button class="fold" data-act="ignored" aria-expanded="${S.showIgnored}"><span>${ignored.length} ignored (marked Empty)</span>${IC.down}</button>${eh.ignored}` : ""}
+    ${staff.length ? `<button class="fold" data-act="staff" aria-expanded="${S.showStaff}"><span>${staff.length} Fuse staff ${S.showStaff ? "shown" : "not shown"}</span>${IC.down}</button>` : ""}
+    <div class="bar">
+      <div><div class="t1">${pend.length ? `${pend.length} draft${pend.length > 1 ? "s" : ""} on this page` : "Nothing waiting to push"}</div>
+      <div class="t2">${pend.length ? `${fmtH(pendH)} crew-hours${pendOt ? ` · ${pendOt} OT` : ""}` : "Drafts stay here until you push"}</div></div>
+      <button class="cta" data-act="review"${pend.length ? "" : " disabled"}>Review and push ${IC.arrow}</button>
+    </div>`;
+}
+// The Track / Ignore question and the ignored rows, shared by the day list and the grid.
+function emptyHtml(ask, ignored) {
+  const why = c => c.role ? c.role + " · marked Empty" : "No role assigned · marked Empty";
+  return {
+    ask: ask.length ? `<div class="askh">${ask.length} marked Empty in Airtable. Track their hours?<span>Empty with a name means no role yet, or they were cut. Your answer is kept for this show.</span></div>`
+      + ask.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.name)}</span><span class="mt">${esc(why(c))}</span></span><span class="two"><button class="mini y" data-act="choose" data-p="${c.id}" data-v="track">Track</button><button class="mini o" data-act="choose" data-p="${c.id}" data-v="ignore">Ignore</button></span></div>`).join("") : "",
+    ignored: S.showIgnored ? ignored.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.name)}</span><span class="mt">${esc(why(c))}</span></span><span class="two"><button class="mini o" data-act="choose" data-p="${c.id}" data-v="track">Track instead</button></span></div>`).join("") : ""
+  };
+}
+
 function renderDay() {
   if (!S.loaded) return `<div class="top"><a class="back" href="?">${IC.back}<span>Shows</span></a></div><div class="none">${esc(S.loadErr || "Loading the show…")}</div>`;
   const day = S.day, days = dayList();
@@ -766,10 +898,7 @@ function renderDay() {
   const ask = crew.filter(c => c.empty && !choiceOf(c) && !sched.includes(c));
   const ignored = crew.filter(c => c.empty && choiceOf(c) === "ignore" && !sched.includes(c));
   const off = crew.filter(c => !sched.includes(c) && !ask.includes(c) && !ignored.includes(c));
-  const why = c => c.role ? c.role + " · marked Empty" : "No role assigned · marked Empty";
-  const askHtml = ask.length ? `<div class="askh">${ask.length} marked Empty in Airtable. Track their hours?<span>Empty with a name means no role yet, or they were cut. Your answer is kept for this show.</span></div>`
-    + ask.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.name)}</span><span class="mt">${esc(why(c))}</span></span><span class="two"><button class="mini y" data-act="choose" data-p="${c.id}" data-v="track">Track</button><button class="mini o" data-act="choose" data-p="${c.id}" data-v="ignore">Ignore</button></span></div>`).join("") : "";
-  const ignoredRows = S.showIgnored ? ignored.map(c => `<div class="row q"><span class="who"><span class="nm">${esc(c.name)}</span><span class="mt">${esc(why(c))}</span></span><span class="two"><button class="mini o" data-act="choose" data-p="${c.id}" data-v="track">Track instead</button></span></div>`).join("") : "";
+  const eh = emptyHtml(ask, ignored), askHtml = eh.ask, ignoredRows = eh.ignored;
   const logged = sched.filter(c => cell(c.id, day).kind !== "none").length;
   const tabs = days.map(d => {
     const cs = S.crew.map(c => cell(c.id, d)).filter(x => x.kind !== "none");
@@ -827,7 +956,7 @@ function openEntry(k) {
   // not on the half hour (typed in Airtable) stays on the wheel and is only replaced if Iq scrolls away from it.
   S.form = { s: x.kind === "none" ? DEF_START : x.s, e: x.kind === "none" ? DEF_END : x.e, c: x.c || 0, n: x.n || "", all: false,
              ks: x.kind === "none" ? "" : x.s, ke: x.kind === "none" ? "" : x.e };
-  go("entry");
+  go("entry", wide() && S.screen === "entry");   // t1.7: picking another cell swaps the panel, it does not stack history
 }
 function prevEntry(posId, day) {
   for (let i = 1; i <= 7; i++) { const x = cell(posId, addDays(day, -i)); if (x.kind !== "none" && x.s && x.e) return x; }
@@ -924,7 +1053,7 @@ function renderEntry() {
     ${empties.length && x.kind !== "air" && x.kind !== "edit" ? `<label class="chk"><input id="fAll" type="checkbox"${f.all ? " checked" : ""}><span>${isTravel(f.n) ? "Make it a travel day for" : "Use these times for"} the ${empties.length} ${empties.length > 1 ? "people" : "person"} with no hours this day</span></label>` : ""}
     ${state}
     <div class="bar col">
-      <button class="cta wide" data-act="save">Save draft ${IC.arrow}</button>
+      <button class="cta wide" data-act="save">${wide() && x.kind === "none" && nextEmpty(posId, day) ? "Save draft, next empty" : "Save draft"} ${IC.arrow}</button>
       <div class="line"><span class="t2">Stays on this page until you push.</span>${x.kind === "draft" || x.kind === "edit" || x.kind === "dup" ? `<button class="txtbtn" data-act="clear">${x.kind === "edit" ? "Undo changes" : "Clear hours"}</button>` : ""}</div>
     </div>`;
 }
@@ -945,6 +1074,8 @@ function saveEntry() {
   setDraft(S.editKey, entry);
   let extra = 0;
   if (f.all && !entry.rec) for (const c of emptyToday(posId, day)) { setDraft(K(c.id, day), { s: f.s, e: f.e, c: 0, n: isTravel(entry.n) ? TRAVEL_NOTE : "" }); extra++; }
+  const nx = wide() && x.kind === "none" && !extra ? nextEmpty(posId, day) : null;   // t1.7: on the grid, a new entry steps to the next person with no hours that day
+  if (nx) { openEntry(K(nx.id, day)); toast(`Draft saved. Next: ${nx.name}.`); return; }
   history.back();
   toast(extra ? `Draft saved for ${extra + 1} people.` : "Draft saved.");
 }
@@ -1094,6 +1225,7 @@ document.addEventListener("click", async e => {
   const el = e.target.closest("[data-act]");
   if (!el || el.disabled) return;
   const act = el.dataset.act;
+  if (S.screen === "entry" && S.form && act !== "edit" && document.getElementById("fS")) readForm();   // t1.7: the grid is clickable beside the panel
   if (act === "tick") { if (el.checked) delete S.skip[el.dataset.k]; else S.skip[el.dataset.k] = 1; render(); return; }
   if (act === "pin") { tryPin(); return; }
   if (act === "archive") { openArchive(); return; }
@@ -1151,6 +1283,8 @@ document.addEventListener("keydown", e => {
   wheelGo(w, wheelIndex(w) + step, false);
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pinInput") tryPin(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.screen === "entry" && wide()) history.back(); });   // t1.7: Esc closes the hours panel
+WIDE_MQ.addEventListener("change", () => { if (S.screen === "entry" && S.form && document.getElementById("fS")) readForm(); if (S.screen === "day" || S.screen === "entry") render(); });
 window.addEventListener("popstate", e => {
   const st = e.state || { screen: S.eventId ? "day" : "shows" };
   S.screen = st.screen;
