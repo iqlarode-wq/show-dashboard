@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-18 r26 (r25, and the phone pass: on a phone a show page has a row of section chips that stays on top (one tap opens a section and jumps to it), the top bar carries the way back and, once the title has scrolled away, the show's name; crew is one line a person with call and email at the right and the dates, status, number and notes on a tap; the date strip is four to a row where that leaves no orphan; the outline links wrap instead of running off the right edge; the Brief's headline is one line when nothing needs me. Nothing changes from 761 px up. Before that: r25 = r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
+<!-- build: 2026-12-18 r27 (r26, and: a show whose quote is not an order in RentalWorks yet says "Pull: no order yet" in place of the Pull status button. The page asks the worker's /rw/mine list (the one Pull Status uses) which of my shows are still quotes; if that read fails the button stays as it was. Before that: r26 = r25, and the phone pass: on a phone a show page has a row of section chips that stays on top (one tap opens a section and jumps to it), the top bar carries the way back and, once the title has scrolled away, the show's name; crew is one line a person with call and email at the right and the dates, status, number and notes on a tap; the date strip is four to a row where that leaves no orphan; the outline links wrap instead of running off the right edge; the Brief's headline is one line when nothing needs me. Nothing changes from 761 px up. Before that: r25 = r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -716,6 +716,11 @@
     body.wide .cr .dts { white-space: normal; }
     body.wide .cr .st { text-align: left; }
   }
+  /* r27: a show with no RentalWorks order yet: the Pull status place says so and is not a control */
+  .lgo .off { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border: 1.5px solid var(--line2); border-radius: 999px; color: var(--dim); font-size: 14px; font-weight: 500; white-space: nowrap; }
+  body.wide .lgo .off { min-height: 56px; padding: 0 24px; font-size: 16px; }
+  @media (max-width: 760px) { .lgo .off { flex: 1; min-height: 44px; } }
+
   /* ════════ r26: the phone pass (2026-12-18) ════════
      Everything here is inside max-width 760 px except the three lines that keep the new markup out of sight above it.
      The script follows the same query (PHONE) for the one piece of markup that differs: a crew row that opens. */
@@ -1592,8 +1597,7 @@ function renderDetail() {
   // AV Binder is the one link Iq fills in himself (r13): a pencil next to it, or "Add AV Binder link" if empty.
   // r22: Hours and Pull status (this show's own pages) lead as one group; the outline links follow as another.
   // On a laptop both flow in one wrapping row. On a phone the first group is a row and the second is one row that scrolls sideways.
-  const linkPri = `<a class="hrs" href="${WORKER}/time?show=${s.id}">Hours</a>`
-    + (/^\d{4,8}$/.test(s.quote || "") ? `<a class="hrs" href="${WORKER}/pull?show=${s.quote}">Pull status</a>` : "");   // r20: this show on the Pull Status page. r21: its order list (every order on the show), not the one order
+  const linkPri = showPagesHtml(s);   // r20: this show on the Pull Status page. r21: its order list (every order on the show), not the one order
   const linkSec = Object.entries(s.links).filter(([k, u]) => u && k !== "AV Binder")
     .map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${k} <span class="arr">↗</span></a>`).join("")
     + (s.links["AV Binder"]
@@ -1711,6 +1715,15 @@ function renderDetail() {
   phoneScroll();
 }
 
+// This show's two pages. r27: a quote RentalWorks has no order for yet has nothing to open on Pull Status, so the place says so.
+function showPagesHtml(s) {
+  const q = /^\d{4,8}$/.test(s.quote || "") ? s.quote : "";
+  return `<a class="hrs" href="${WORKER}/time?show=${s.id}">Hours</a>`
+    + (!q ? "" : RADAR.noOrder.includes(q)
+      ? `<span class="off" id="pullOff" title="Quote ${q} is not an order in RentalWorks yet">Pull: no order yet</span>`
+      : `<a class="hrs" href="${WORKER}/pull?show=${q}">Pull status</a>`);
+}
+
 // ── r26: the phone's section chips and top bar ──
 // One chip a section, in page order, with the number that matters for it. A tap opens the section if it is closed and jumps to it.
 function chipsHtml(s) {
@@ -1799,7 +1812,7 @@ const TASK_CATS = { rechEuafECj32ks0I: "Pre-show", recU899JCkjcTgPbc: "During sh
 const TASK_CAT_ORDER = ["rechEuafECj32ks0I", "recU899JCkjcTgPbc", "rec0d87nt85oP25AL"];
 const TASK_STATUSES = ["Not Started", "In Process", "Done", "Not Needed"];
 
-let RADAR = { t: 0, loading: false, errs: [], extra: {}, tasks: [], xpos: [], mine: [], analyst: [], catches: [] };   // r25: mine = every crew line under my name from today on
+let RADAR = { t: 0, loading: false, errs: [], extra: {}, tasks: [], xpos: [], mine: [], analyst: [], noOrder: [], catches: [] };   // r27: noOrder = quote numbers RentalWorks has no order for yet   // r25: mine = every crew line under my name from today on
 // ── What Iq has done about each catch ──
 // FLAGS[key] = { st: "resolved" | "snoozed" | "progress" | "open", t, until?, notes?: [{ t, text, at }] }
 //   resolved  hidden until the facts change (the key changes, so the catch comes back as new)
@@ -1988,7 +2001,7 @@ async function retryNote(key, t) {
 }
 function saveRadarCache() {
   try {
-    localStorage.setItem("dash_radar", JSON.stringify({ t: RADAR.t, extra: RADAR.extra, tasks: RADAR.tasks, xpos: RADAR.xpos, mine: RADAR.mine, analyst: RADAR.analyst }));
+    localStorage.setItem("dash_radar", JSON.stringify({ t: RADAR.t, extra: RADAR.extra, tasks: RADAR.tasks, xpos: RADAR.xpos, mine: RADAR.mine, analyst: RADAR.analyst, noOrder: RADAR.noOrder }));
   } catch (e) {}
 }
 
@@ -2071,6 +2084,13 @@ async function loadRadar(events, positions) {
     .then(d => { if (d && Array.isArray(d.items)) RADAR.analyst = d.items; })
     .catch(() => {}));
 
+  // r27: which of my shows are still quotes in RentalWorks. The worker's own list for Pull Status (/rw/mine) marks them noOrder.
+  // Optional layer: if it cannot be read, what was known before stays and every Pull status button stays a button.
+  jobs.push(fetch(`${WORKER}/rw/mine?key=${encodeURIComponent(pin())}`)
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && Array.isArray(d.shows)) RADAR.noOrder = d.shows.filter(x => x && x.noOrder && x.order).map(x => String(x.order)); })
+    .catch(() => {}));
+
   jobs.push(loadFlags());   // resolve / snooze / in-progress choices made on the other device
 
   await Promise.all(jobs);
@@ -2092,6 +2112,8 @@ function refreshRadarViews() {
 function refreshShowRadar(s) {
   const st = document.getElementById("shStatus");
   if (st) st.innerHTML = showStatusHtml(s);
+  const lg = document.querySelector("#detailInner .lgo");
+  if (lg) { const h = showPagesHtml(s); if (lg.innerHTML !== h) lg.innerHTML = h; }   // r27
   const hero = document.getElementById("shHero");
   if (hero) { hero.innerHTML = showHeroesHtml(s); wireCatches(hero); }
   const wb = accBody("show.watch");
@@ -3880,7 +3902,7 @@ if ("serviceWorker" in navigator && location.origin === WORKER) {
   } catch (e) {}
   try {
     const rc = JSON.parse(localStorage.getItem("dash_radar") || "null");
-    if (rc && rc.t) Object.assign(RADAR, { t: rc.t, extra: rc.extra || {}, tasks: rc.tasks || [], xpos: rc.xpos || [], mine: rc.mine || [], analyst: rc.analyst || [] });
+    if (rc && rc.t) Object.assign(RADAR, { t: rc.t, extra: rc.extra || {}, tasks: rc.tasks || [], xpos: rc.xpos || [], mine: rc.mine || [], analyst: rc.analyst || [], noOrder: rc.noOrder || [] });
   } catch (e) {}
   try {
     const c = JSON.parse(localStorage.getItem("dash_cache") || "null");
