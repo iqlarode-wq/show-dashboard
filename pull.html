@@ -11,7 +11,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-21 p4.3 (p4.2, and: the house is first in the top row on every screen and goes to the dashboard (for a signed-in PM, who has no dashboard, still My shows); on the phone the top row stays on screen while you scroll, so nothing slides under the clock; the thin bar has the house and its text is level with Search; laptop: the Orders pane also folds when a show has one open order, and one more line of gear fits) -->
+<!-- build: 2026-12-22 p4.4 (p4.3, and: My shows is headed "My shows", the countdown to load-in is on each show's own row, one line a row; on Orders the "saved, updating" words have their own line, so the list never moves under a thumb) -->
+<!-- p4.3 was: (p4.2, and: the house is first in the top row on every screen and goes to the dashboard (for a signed-in PM, who has no dashboard, still My shows); on the phone the top row stays on screen while you scroll, so nothing slides under the clock; the thin bar has the house and its text is level with Search; laptop: the Orders pane also folds when a show has one open order, and one more line of gear fits) -->
 <!-- p4.2 was: (laptop only, the phone is unchanged: the order's head is two bands in place of five, the verdict with its counts, the order's name and the "since" note on one line, then search, Short only and the views on the next; the Orders pane is 300 px, and folds to a narrow strip when the show has one order; the Lines column is left out when no item sits on more than one line; from 1700 px a clicked item opens in a pane of its own on the right and the list stays put, in place of drawing the whole page 10 or 20% larger; Departments rows fill the table's columns. Before that: p4.1: a show whose number is still a quote in RentalWorks says so in plain words when it is opened: "quote N is not an order in RentalWorks yet", and the orders listed under it are headed "Recent orders from your other shows" so they do not read as this show's. Before that: p4.0: a bare /pull, the dashboard's own Pull link, opens My shows and no longer the show last looked at; a show's Orders screen lists that show's orders only, no "Other recent orders" from other shows, and keeps ?show= in its address so a reload stays on that show. Before that: p3.9: pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
@@ -62,6 +63,9 @@
   .head h1.xs { font-size: 28px; letter-spacing: -.5px; line-height: 1.12; }
   .head .sub { margin-top: 3px; font-size: 15px; font-weight: 500; color: var(--sub); overflow-wrap: anywhere; }
   .head .sub.s { font-size: 13px; }
+  /* p4.4: on Orders the "saved…, updating" words have a line of their own that is always there, so the list under it never moves */
+  .head .sub .sep { display: none; }
+  .head .sub .asof { display: block; min-height: 20px; line-height: 20px; font-size: 14px; }
   .headrow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 20px 16px 20px; }
   .headrow .head { padding: 0; min-width: 0; }
   .rnd { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid #FFFFFF; color: #FFFFFF; flex: none; }
@@ -1053,7 +1057,7 @@ function renderPick() {
   const kept = !S.showWait && !!S.deal && !S.dealFresh;      // p3.2: the list on screen is a saved copy (p3.3: this phone's, or the worker's, crew links too)
   const keptAt = S.dealAt ? "saved " + when(new Date(S.dealAt).toISOString()) : "saved list";
   const asof = S.showWait ? "" : kept && S.dealBusy ? keptAt + ", updating…" : kept && S.dealErr ? keptAt + ", could not update" : S.checking ? "checking…" : open.length && ats.length === open.length ? "as of " + when(new Date(Math.min(...ats)).toISOString()) : "";
-  const sub = t => `${esc(S.showWait ? "Reading this show's orders from RentalWorks…" : t)}${S.showWait ? `<span class="wspin">${IC.refresh}</span>` : ""}${asof ? " · " + esc(asof) : ""}`;
+  const sub = t => `${esc(S.showWait ? "Reading this show's orders from RentalWorks…" : t)}${S.showWait ? `<span class="wspin">${IC.refresh}</span>` : ""}<span class="sep">${asof ? " · " : ""}</span><span class="asof">${esc(asof)}</span>`;
   // The bar under the list once something is ticked. Crew: view only. PM (p2.7): view, or send the same batch to crew.
   // "Send to crew" asks one thing in place: make a 14-day link for exactly these, or customize (other orders, another length).
   // If a link for exactly these orders is already in use, that one is offered again instead of making a second.
@@ -1152,23 +1156,17 @@ function dayWord(s) {
 }
 // p3.9: the list now comes from Airtable (worker r25): no order count, no warehouse. The row says the order number instead, and a
 // show whose number is not an order in RentalWorks yet says exactly that. From RentalWorks (src "rw") the line reads as it did.
+// p4.4 (Iq, 2026-12-22): the countdown that was the screen's headline sits on each show's own row, with the one date that matters now:
+// load-in until the show is on, load-out after that.
 function showMeta(s) {
-  const n = Number(s.orders) || 0;
-  return [s.loadIn ? "Load-in " + dayWord(s.loadIn) : "", s.strike ? (s.loadIn ? "load-out " : "Load-out ") + dayWord(s.strike) : "no load-out date",
-    n ? plural(n, "order") + " on your name" : "", (s.wh || []).join(", "),
-    s.noOrder ? (s.order ? "quote " + s.order + ", not an order in RentalWorks yet" : "no quote number yet") : !n && s.order ? "order " + s.order : ""].filter(Boolean).join(" \u00B7 ");
+  const n = Number(s.orders) || 0, d = s.loadIn ? dayDiff(s.loadIn) : null;
+  const when = d === null ? (s.strike ? "Load-out " + dayWord(s.strike) : "No dates yet")
+    : d < 0 ? "On now" + (s.strike ? ", load-out " + dayWord(s.strike) : "")
+    : d < 2 ? "Load-in " + dayWord(s.loadIn) : "Load-in in " + d + " days, " + dayWord(s.loadIn);
+  return [when, n ? plural(n, "order") + " on your name" : "", (s.wh || []).join(", "),
+    s.noOrder ? (s.order ? "no order yet" : "no quote number yet") : !n && s.order ? "order " + s.order : ""].filter(Boolean).join(" \u00B7 ");
 }
-// The headline is the next call, not the screen's name. Three cases; the screen's spoken name stays "My shows".
 const dealLabel = d => String(d || "").replace(/\s*#\s*$/, "").trim();
-function mineHead(shows) {
-  if (!shows.length) return { h: "No shows on your name", sub: "" };
-  const on = shows.filter(s => s.loadIn && dayDiff(s.loadIn) <= 0);
-  const total = plural(shows.length, "show") + " on your name";
-  if (on.length) return { h: plural(on.length, "show") + " on now", sub: on.map(s => dealLabel(s.deal)).join(", ") + " \u00B7 " + total };
-  const next = shows.find(s => s.loadIn);
-  if (next) { const d = dayDiff(next.loadIn); return { h: d === 0 ? "Load-in today" : d === 1 ? "Load-in tomorrow" : "Load-in in " + d + " days", sub: dealLabel(next.deal) + " \u00B7 " + total }; }
-  return { h: "My shows", sub: total };
-}
 function renderShows() {
   const m = S.mine, shows = m && Array.isArray(m.shows) ? m.shows : null;
   const savedAt = S.mineSaved ? clock(S.mineSaved) : "";
@@ -1179,21 +1177,20 @@ function renderShows() {
   const tail = sideOn ? "" : `<button class="linkrow" data-act="showsorders"><span>Open an order by number</span>${IC.arrow}</button>
       <button class="linkrow" data-act="watchlist"><span>${esc(watchLabel())}</span>${IC.arrow}</button>
       ${pmOnly() ? `<button class="linkrow" data-act="signoutask"><span>Sign out</span>${IC.arrow}</button>` : ""}`;
-  const head = (h, sub) => `<div class="head"><h1 aria-label="${esc(h === "My shows" ? h : h + ", My shows")}">${esc(h)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  const head = (h, sub) => `<div class="head"><h1>${esc(h)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   if (!shows) {
     const waiting = S.mineBusy && !S.mineErr;
     const quiet = waiting && !S.mineWaitFull;
     const info = quiet ? "" : `<div class="info" role="status" style="border-top:1px solid var(--line)">${esc(waiting ? MINE_WORDS.wait : MINE_WORDS.downNone)}${waiting ? `<span class="wspin">${IC.refresh}</span>` : ""}</div>`;
     return top + head("My shows", "") + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${tail}</div>`;
   }
-  const hd = mineHead(shows);
   const msgs = [S.mineErr && savedAt ? MINE_WORDS.downSaved(savedAt) : S.mineErr && m.fetchedAt ? MINE_WORDS.downSaved(clock(m.fetchedAt)) : "", m.more ? (m.src === "airtable" ? MINE_WORDS.moreShows : MINE_WORDS.more) : ""].filter(Boolean);
   const info = msgs.map((t, i) => `<div class="info"${i === 0 ? ' style="border-top:1px solid var(--line)"' : ""}>${esc(t)}</div>`).join("");
   const rowIn = s => `<span class="who"><span class="nm">${esc(dealLabel(s.deal) || "Order " + s.order)}</span><span class="mt">${esc(showMeta(s))}</span></span>`;
   const rows = shows.length ? shows.map(s => s.noOrder || !ORDER_RE.test(s.order || "") ? `<div class="row off">${rowIn(s)}</div>`
     : `<button class="row" data-act="showopen" data-order="${esc(s.order)}">${rowIn(s)}${IC.arrow}</button>`).join("")
     : `<div class="none">${esc(MINE_WORDS.empty)}</div>`;
-  return top + head(hd.h, esc(hd.sub)) + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${rows}${tail}</div>`;
+  return top + head("My shows", "") + info + `<div class="list"${info ? "" : ' style="border-top:1px solid var(--line)"'}>${rows}${tail}</div>`;
 }
 // A show opens as Orders: the show's list (this phone's copy at once, or the waiting screen), then the live read.
 function openShow(order) {

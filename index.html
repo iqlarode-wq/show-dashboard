@@ -13,7 +13,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-21 r28 (r27, and: one Home button, a house at the top left, in the same place and with the same icon as on Hours and Pull Status; on a laptop it takes the place of the "Dashboard" tab) -->
+<!-- build: 2026-12-22 r29 (r28, and on the phone: section chips three to a page, one size, a swipe stops on a whole page; a field being typed in sits right under the chips, clear of the keyboard; no comma at the start of the address's second line) -->
+<!-- r28 was: (r27, and: one Home button, a house at the top left, in the same place and with the same icon as on Hours and Pull Status; on a laptop it takes the place of the "Dashboard" tab) -->
 <!-- r27 was: (r26, and: a show whose quote is not an order in RentalWorks yet says "Pull: no order yet" in place of the Pull status button. The page asks the worker's /rw/mine list (the one Pull Status uses) which of my shows are still quotes; if that read fails the button stays as it was. Before that: r26 = r25, and the phone pass: on a phone a show page has a row of section chips that stays on top (one tap opens a section and jumps to it), the top bar carries the way back and, once the title has scrolled away, the show's name; crew is one line a person with call and email at the right and the dates, status, number and notes on a tap; the date strip is four to a row where that leaves no orphan; the outline links wrap instead of running off the right edge; the Brief's headline is one line when nothing needs me. Nothing changes from 761 px up. Before that: r25 = r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
@@ -216,6 +217,7 @@
   .tag.urgent { color: var(--amber); background: var(--amber-t); }
   .tag.you    { color: var(--text); background: var(--dim-t); margin-left: 6px; }
   .sh-h { font-size: 28px; line-height: 1.12; font-weight: 700; letter-spacing: -.02em; margin: 10px 0 6px; }
+  .vlink .cm { color: var(--dim); }   /* r29: the comma is inside the link, so a long venue never leaves it at the start of the next line */
   .sh-meta { color: var(--dim); font-size: 14px; display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .sh-status { margin: 14px 0 0; font-size: 16px; }
   .sh-status b { font-weight: 600; }
@@ -743,16 +745,26 @@
     body:not(.home) #topbar h1, body:not(.home) #topStats { display: none; }
     body:not(.home) #topShow { display: block; flex: 1; min-width: 0; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; visibility: hidden; }
     body.scrolled:not(.home) #topShow { visibility: visible; }
-    /* Section chips: one row that stays on top of a show page */
-    .chips { display: flex; gap: 6px; position: sticky; top: 0; z-index: 5; margin: -12px -18px 10px; padding: 2px 18px; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-    .chips::-webkit-scrollbar { display: none; }
-    .chips button { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: none; cursor: pointer; font: inherit; }
-    .chips button span { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1.5px solid var(--line2); border-radius: 999px; color: var(--dim); font-size: 14px; font-weight: 500; white-space: nowrap; }
+    /* r29 (Iq, 2026-12-22): section chips, three to a page, all one size. A swipe moves a whole page and stops on it, so no chip is
+       ever cut off at the edge; the dots say how many pages there are and which one is showing. */
+    .chips { display: block; position: sticky; top: 0; z-index: 5; margin: -12px -18px 10px; padding-top: 2px; background: var(--bg); border-bottom: 1px solid var(--line); }
+    .chtrack { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+    .chtrack::-webkit-scrollbar { display: none; }
+    .chpg { flex: 0 0 100%; min-width: 0; box-sizing: border-box; padding: 0 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; scroll-snap-align: start; scroll-snap-stop: always; }
+    .chips button { display: flex; align-items: center; min-width: 0; min-height: 44px; padding: 0; background: none; border: none; cursor: pointer; font: inherit; }
+    .chips button span { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: center; gap: 6px; height: 38px; box-sizing: border-box; border: 1.5px solid var(--line2); border-radius: 999px; color: var(--dim); font-size: 16px; font-weight: 500; white-space: nowrap; }
     .chips button b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
     .chips button b.hot { color: var(--red); } .chips button b.warm { color: var(--amber); }
     .chips button[aria-current="true"] span { border-color: var(--text); color: var(--text); }
-    .chips button:focus-visible span { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .acc { scroll-margin-top: 49px; }
+    .chips button:focus-visible span { outline: 2px solid var(--accent); outline-offset: -3px; }
+    .chdots { display: flex; justify-content: center; align-items: center; gap: 6px; height: 12px; padding-bottom: 2px; }
+    .chdots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); }
+    .chdots i.on { background: var(--text); }
+    .acc { scroll-margin-top: 61px; }
+    /* r29: room under the page while typing, so a field near the end can still be lifted above the keyboard (liftField) */
+    body.typing #detailInner { padding-bottom: 70vh; }
+    .avbform input { font-size: 16px; min-height: 44px; }   /* under 16 px Safari zooms the page in when the field is tapped */
+    #notesEdit textarea, .fa textarea { font-size: 16px; }
     /* Dates: four to a row where that leaves no orphan (the script sets --dc) */
     .datebar { grid-template-columns: repeat(var(--dc, 3), minmax(0, 1fr)); gap: 0 10px; }
     .datebar .d { flex: none; }
@@ -1673,7 +1685,7 @@ function renderDetail() {
       ${s.quote ? `<span>Quote ${esc(s.quote)}</span>` : ""}
       ${s.booth && !s.title.includes("#" + s.booth) ? `<span>Booth ${esc(s.booth)}</span>` : ""}
       ${s.status && s.status !== "Confirmed" ? `<span class="warm">${esc(s.status)}</span>` : ""}
-      ${s.venue ? `<span><a class="vlink" href="https://maps.google.com/?q=${mapsQ}" target="_blank" rel="noopener">${esc(s.venue)}</a>${s.cityState ? ", " + esc(s.cityState) : ""}</span>` : ""}
+      ${s.venue ? `<span><a class="vlink" href="https://maps.google.com/?q=${mapsQ}" target="_blank" rel="noopener">${esc(s.venue)}${s.cityState ? `<span class="cm">,</span>` : ""}</a>${s.cityState ? " " + esc(s.cityState) : ""}</span>` : ""}
     </div>
     <p class="sh-status" id="shStatus">${showStatusHtml(s)}</p>
     ${WIDE ? "" : heroDiv}
@@ -1754,18 +1766,31 @@ function chipsHtml(s) {
     ["show.files", "Files", fc && fc.recs ? fc.recs.length : 0, ""],
     ["show.pm", "PM notes", 0, ""]
   ];
-  return chips.map(([id, label, n, cls]) => `<button data-chip="${id}"><span>${label}${n ? ` <b${cls ? ` class="${cls}"` : ""}>${n}</b>` : ""}</span></button>`).join("");
+  const one = ([id, label, n, cls]) => `<button data-chip="${id}"><span>${label}${n ? ` <b${cls ? ` class="${cls}"` : ""}>${n}</b>` : ""}</span></button>`;
+  const pages = []; for (let i = 0; i < chips.length; i += 3) pages.push(chips.slice(i, i + 3));
+  return `<div class="chtrack">${pages.map(p => `<div class="chpg">${p.map(one).join("")}</div>`).join("")}</div><div class="chdots" aria-hidden="true">${pages.map((_, i) => `<i${i ? "" : ' class="on"'}></i>`).join("")}</div>`;
+}
+// r29: which page of chips is showing. chipPage(c) marks its dot; chipPage(c, n) goes to page n first.
+function chipPage(c, n) {
+  const t = c.querySelector(".chtrack"); if (!t || !t.clientWidth) return 0;
+  if (n !== undefined) t.scrollLeft = n * t.clientWidth;
+  const at = Math.round(t.scrollLeft / t.clientWidth);
+  c.querySelectorAll(".chdots i").forEach((d, i) => d.classList.toggle("on", i === at));
+  return at;
 }
 let chipPin = "", chipRO = null;   // the section last jumped to, until the next scroll by hand
 function chipUnpin() { chipPin = ""; if (chipRO) { chipRO.disconnect(); chipRO = null; } }
 function repaintChips(s) {
   const c = document.getElementById("shChips");
   if (!c || !s || selectedId !== s.id) return;
+  const at = chipPage(c);
   c.innerHTML = chipsHtml(s);
+  chipPage(c, at);
   phoneScroll();
 }
 function wireChips(el) {
   const c = document.getElementById("shChips");
+  if (c) c.addEventListener("scroll", () => chipPage(c), { passive: true, capture: true });   // the track scrolls, not the row; scroll does not bubble
   if (c) c.addEventListener("click", ev => {
     const b = ev.target.closest("[data-chip]"); if (!b) return;
     const sec = document.querySelector(`[data-acc="${b.dataset.chip}"]`); if (!sec) return;
@@ -1799,10 +1824,23 @@ function phoneScroll() {
   c.querySelectorAll("[data-chip]").forEach(b => {
     const on = b.dataset.chip === cur;
     if (on === (b.getAttribute("aria-current") === "true")) return;
-    if (on) { b.setAttribute("aria-current", "true"); if (b.offsetLeft < c.scrollLeft + 18 || b.offsetLeft + b.offsetWidth > c.scrollLeft + c.clientWidth - 18) c.scrollLeft = b.offsetLeft - 18; }
-    else b.removeAttribute("aria-current");
+    if (on) { b.setAttribute("aria-current", "true"); chipPage(c, [...c.querySelectorAll(".chpg")].indexOf(b.closest(".chpg"))); }
+    else { b.removeAttribute("aria-current"); if (!cur) chipPage(c, 0); }   // back at the top of the show: back to the first three
   });
 }
+// r29: typing on a phone. The page scrolls inside #detail, and there Safari leaves the field under its keyboard (Iq's recording,
+// 2026-12-22: the AV Binder box). So the field, with its buttons, is put right under the chips before the keyboard comes up.
+const TYPED = 'input:not([type="date"]):not([type="file"]):not([type="checkbox"]), textarea';
+function liftField(t) {
+  const pane = document.getElementById("detail"), c = document.getElementById("shChips");
+  if (!PHONE || !t || !t.matches || !t.matches(TYPED) || !pane.contains(t)) return;
+  chipUnpin();
+  document.body.classList.add("typing");
+  const box = (t.closest("form, #notesEdit, .to-n, .fa") || t).getBoundingClientRect(), edge = pane.getBoundingClientRect().top + (c ? c.offsetHeight : 0) + 12;
+  if (box.top < edge || box.bottom > innerHeight * 0.42) pane.scrollTop += box.top - edge;
+}
+document.addEventListener("focusin", ev => liftField(ev.target));
+document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!a || !a.matches(TYPED)) document.body.classList.remove("typing"); }, 300));
 
 // ════════════════════════════════════════════════
 // RADAR — cross-source checks, computed live on every load
