@@ -13,7 +13,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-22 r30 (r29, and: on the phone a long address takes two lines, not three) -->
+<!-- build: 2026-12-22 r31 (r30, and: the note beside an open section's name is as readable as beside a closed one; "Add it ›" in the InfoDoc list never splits from its arrow) -->
+<!-- r30 was: (r29, and: on the phone a long address takes two lines, not three) -->
 <!-- r29 was: (r28, and on the phone: section chips three to a page, one size, a swipe stops on a whole page; a field being typed in sits right under the chips, clear of the keyboard; no comma at the start of the address's second line) -->
 <!-- r28 was: (r27, and: one Home button, a house at the top left, in the same place and with the same icon as on Hours and Pull Status; on a laptop it takes the place of the "Dashboard" tab) -->
 <!-- r27 was: (r26, and: a show whose quote is not an order in RentalWorks yet says "Pull: no order yet" in place of the Pull status button. The page asks the worker's /rw/mine list (the one Pull Status uses) which of my shows are still quotes; if that read fails the button stays as it was. Before that: r26 = r25, and the phone pass: on a phone a show page has a row of section chips that stays on top (one tap opens a section and jumps to it), the top bar carries the way back and, once the title has scrolled away, the show's name; crew is one line a person with call and email at the right and the dates, status, number and notes on a tap; the date strip is four to a row where that leaves no orphan; the outline links wrap instead of running off the right edge; the Brief's headline is one line when nothing needs me. Nothing changes from 761 px up. Before that: r25 = r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
@@ -176,7 +177,6 @@
   .acc-s { flex: 1; min-width: 0; text-align: right; color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acc-c { color: var(--faint); flex: none; transition: transform .15s; display: grid; }
   .acc.open .acc-c { transform: rotate(90deg); }
-  .acc.open .acc-s { opacity: .55; }
   .acc-b { padding: 0 2px 20px; }
 
   /* A catch as one line; opens to the why and the actions */
@@ -706,7 +706,6 @@
   body.wide .acc-h { min-height: 0; padding: 18px 0 8px; gap: 10px; border-bottom: 1px solid var(--line); }
   body.wide .acc-l { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
   body.wide .acc-h:hover .acc-l { color: var(--text); }
-  body.wide .acc.open .acc-s { opacity: 1; }
   body.wide .acc-c { opacity: .7; }
   body.wide .acc-c .ic { width: 12px; height: 12px; }
   body.wide .acc-b { padding: 6px 0 4px; }
@@ -3546,7 +3545,7 @@ function idChecksHtml(checks) {
   const fix = { binder: ["#avbEdit", "Add it"], files: ["show.files", "Files"], crew: ["show.crew", "Crew"], email: ["show.crew", "Crew"], empty: ["show.crew", "Crew"], pencilled: ["show.crew", "Crew"] };
   return checks.map(c => {
     const cls = c.ok ? "ok" : (c.hard ? "bad" : "warn"), mark = c.ok ? ic("check") : (c.hard ? "✕" : "!");
-    const f = !c.ok && fix[c.id] ? `<a class="fix" data-fix="${fix[c.id][0]}">${fix[c.id][1]} ›</a>` : "";
+    const f = !c.ok && fix[c.id] ? `<a class="fix" data-fix="${fix[c.id][0]}" style="white-space:nowrap">${fix[c.id][1]} ›</a>` : "";
     return `<div class="idc ${cls}"><span class="m">${mark}</span><span><span class="l">${esc(c.label)}</span> <span class="d">· ${esc(c.detail)}</span>${f}</span></div>`;
   }).join("");
 }
