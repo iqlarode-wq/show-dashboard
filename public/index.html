@@ -13,7 +13,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>Show Ops</title>
-<!-- build: 2026-12-18 r27 (r26, and: a show whose quote is not an order in RentalWorks yet says "Pull: no order yet" in place of the Pull status button. The page asks the worker's /rw/mine list (the one Pull Status uses) which of my shows are still quotes; if that read fails the button stays as it was. Before that: r26 = r25, and the phone pass: on a phone a show page has a row of section chips that stays on top (one tap opens a section and jumps to it), the top bar carries the way back and, once the title has scrolled away, the show's name; crew is one line a person with call and email at the right and the dates, status, number and notes on a tap; the date strip is four to a row where that leaves no orphan; the outline links wrap instead of running off the right edge; the Brief's headline is one line when nothing needs me. Nothing changes from 761 px up. Before that: r25 = r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
+<!-- build: 2026-12-21 r28 (r27, and: one Home button, a house at the top left, in the same place and with the same icon as on Hours and Pull Status; on a laptop it takes the place of the "Dashboard" tab) -->
+<!-- r27 was: (r26, and: a show whose quote is not an order in RentalWorks yet says "Pull: no order yet" in place of the Pull status button. The page asks the worker's /rw/mine list (the one Pull Status uses) which of my shows are still quotes; if that read fails the button stays as it was. Before that: r26 = r25, and the phone pass: on a phone a show page has a row of section chips that stays on top (one tap opens a section and jumps to it), the top bar carries the way back and, once the title has scrolled away, the show's name; crew is one line a person with call and email at the right and the dates, status, number and notes on a tap; the date strip is four to a row where that leaves no orphan; the outline links wrap instead of running off the right edge; the Brief's headline is one line when nothing needs me. Nothing changes from 761 px up. Before that: r25 = r24, and Time off: a Time off row on the Brief reads every crew line under my name in EventPositions. It lists my time off from today on with its state, checks any dates I type against my shows before I ask, keeps drafts on the page for phone and laptop, opens Airtable's own screen to send a request (the page's key cannot create crew lines), and draws the next 12 months. A line on the time off event counts as away for the Brief's flags whatever its status. Read-only: nothing here writes to Airtable. Before that: r24 = r23, and the laptop layout: from 1100 px wide the page fills the window. The Brief is a one-line headline over two columns; a show page is a compact header with Hours and Pull status as two large buttons on its right, over two or three columns with the sections open. The fixed 10 and 20 percent enlargement on wide windows is gone; a Large text switch in the top bar does it on request. My tasks shows what is past due or due in the next 14 days and folds the rest, at every width. Phone layout otherwise unchanged. Before that: r23 = r22, and the design review's readable type: one scale of ten sizes (12 13 14 16 20 28 32 40 48 64) in place of 26, nothing under 12 px; on windows 1500 px and wider the whole page is drawn 10 percent larger, 20 percent from 1900 px; on a touch screen the timeline's rows are 44 px. Before that: r21, and the design review's touch and keyboard fixes: on a phone or any touch screen every control is at least 44 px to the finger, the travel timeline's show names can be reached by keyboard, the date strip no longer overlaps, Hours and Pull status sit on their own row above the outline links, the page has main and navigation landmarks and says when it refreshed. Before that: r20.1, and a show's Pull status link opens that show's order list on Pull Status (/pull?show=) instead of one order. Before that: r16 plus the way into Pull Status and Show Hours. Desktop: Pull and Hours pills in the top bar. Phone: the pills leave the top bar and sit in one split row under it on the Brief, so the bar holds only the name, the live time and refresh. Each show with a quote number has a Pull status link. Nothing else changed.) -->
 <!-- r16: 2026-11-15 (restyled in line with Show Hours: black ground, DM Sans hosted here, yellow = main action, coral = needs you, lilac = on watch, orange = Hours and links; offline copy via /sw.js) -->
 <style>
   /* Layout idea: the first screen is a sentence and the few things that need a decision.
@@ -623,13 +624,12 @@
      columns (.cols > .col) instead of one list. Everything here hangs off body.wide, so markup and CSS cannot disagree.
      Under 1100 px nothing in this block applies except the three "plain block" lines. Checks, data and wording are untouched. */
   .srow .sx { display: none; }
-  #dashTab, #bigBtn { display: none; }
+  #bigBtn { display: none; }
   body.wide.big #app { zoom: 1.15; height: calc(100dvh / 1.15); }
 
   /* Top bar: where you are, then the two other pages, as one strip on the left */
   body.wide #topbar { gap: 4px; padding-left: 20px; }
   body.wide #topbar h1 { order: 0; margin-right: 14px; }
-  body.wide #dashTab { order: 1; display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 999px; background: var(--panel2); font-size: 14px; font-weight: 500; }
   body.wide #topbar #hoursBtn, body.wide #topbar #pullBtn { order: 2; min-height: 32px; padding: 0 14px; margin: 0; background: none; color: var(--dim); }
   body.wide #topbar #pullBtn { order: 3; }
   body.wide #topbar #hoursBtn:hover, body.wide #topbar #pullBtn:hover { background: var(--panel2); color: var(--text); }
@@ -724,6 +724,16 @@
   /* ════════ r26: the phone pass (2026-12-18) ════════
      Everything here is inside max-width 760 px except the three lines that keep the new markup out of sight above it.
      The script follows the same query (PHONE) for the one piece of markup that differs: a crew row that opens. */
+  /* r28: Home. One button, first in the top bar, on the phone and the laptop, with the house Hours and Pull Status use.
+     On the phone the Brief itself is home, so it shows only on a show page. */
+  #topbar #backBtn { align-items: center; gap: 8px; color: var(--text); }
+  @media (min-width: 761px) {
+    #topbar #backBtn { order: -1; display: inline-flex; min-height: 32px; margin: 0 8px 0 -6px; padding: 0 14px 0 10px; border-radius: 999px; font-size: 14px; font-weight: 500; }
+    #topbar #backBtn:hover, #topbar #backBtn[aria-current] { background: var(--panel2); }
+  }
+  @media (min-width: 761px) and (pointer: coarse) { #topbar #backBtn { min-height: 44px; } }
+  @media (max-width: 760px) { body:not(.home) #topbar #backBtn { display: inline-flex; }
+    body.scrolled:not(.home) #backBtn span { display: none; } }   /* the show's name needs the room; the house says it */
   .chips, #topShow { display: none; }
   .cr .crd { display: none; }
   .crn { display: contents; }
@@ -782,8 +792,7 @@
 <div id="app">
   <div id="topbar">
     <h1>SHOW OPS</h1>
-    <button id="backBtn">‹ Brief</button><span id="topShow"></span>
-    <span id="dashTab" aria-current="page">Dashboard</span>
+    <button id="backBtn" aria-label="Home" title="Home"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9 10 2.5 17.5 9M4.5 7.4V17h11V7.4M8.2 17v-5.2h3.6V17"/></svg><span>Home</span></button><span id="topShow"></span>
     <div id="topStats"></div>
     <a id="pullBtn" href="/pull">Pull</a>
     <a id="hoursBtn" href="/time">Hours</a>
@@ -1508,6 +1517,7 @@ function crewSummary(s) {
 function renderDetail() {
   const el = document.getElementById("detailInner");
   document.body.classList.toggle("home", selectedId === "radar");
+  { const hb = document.getElementById("backBtn"); if (selectedId === "radar") hb.setAttribute("aria-current", "page"); else hb.removeAttribute("aria-current"); }   // r28
   if (selectedId === "radar") { renderRadarHome(el); return; }
   const s = SHOWS.find(x => x.id === selectedId);
   if (!s) { el.innerHTML = `<div id="msg">${SHOWS.length ? "Select a show" : "No active shows assigned to you in Airtable."}</div>`; return; }
@@ -3860,7 +3870,7 @@ document.getElementById("pinInput").addEventListener("keydown", e => { if (e.key
 document.getElementById("refreshBtn").addEventListener("click", loadAll);
 // r24: every fold-out remembers whether it is open (toggle does not bubble, so this listens on the way down)
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.fold) foldOpen[d.dataset.fold] = d.open; }, true);
-document.getElementById("backBtn").addEventListener("click", () => selectShow("radar"));
+document.getElementById("backBtn").addEventListener("click", () => { if (selectedId === "radar") document.getElementById("detail").scrollTop = 0; else selectShow("radar"); });   // r28: already home: to the top
 // r24: Large text (wide windows only) and the switch between the wide and the narrow page when the window is resized.
 document.getElementById("bigBtn").addEventListener("click", () => {
   let big = false;

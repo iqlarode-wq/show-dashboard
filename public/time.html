@@ -11,7 +11,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Show Hours</title>
-<!-- build: 2026-12-18 t1.8 (t1.7, and: the grid's day columns are narrower so a 13-day show fits a 1440 px laptop, the Hours and OT totals stay pinned on the right when the grid does scroll, and the picked cell is brought into view) -->
+<!-- build: 2026-12-21 t1.9 (t1.8, and: a house at the top left of every screen goes to the dashboard; the top row stays on screen while you scroll; with typed hours not saved it asks first, and during a push it waits) -->
+<!-- t1.8 was: (t1.7, and: the grid's day columns are narrower so a 13-day show fits a 1440 px laptop, the Hours and OT totals stay pinned on the right when the grid does scroll, and the picked cell is brought into view) -->
 <!-- t1.7 was: (t1.6, and: from 1100 px wide the day list becomes a crew by day grid of the whole show, hours are entered in a panel beside it, and saving steps to the next person with no hours that day; the phone is unchanged) -->
 <!-- t1.6 was: (t1.5, and: a Travel day button sets 8:00 AM to 6:00 PM and writes "Travel Day" into the Airtable note; a plus at each end of the day tabs adds a day before or after the show dates) -->
 <!-- t1.5 was: (t1.4, and: start and end are picked on half-hour wheels that open on 8:00 AM to 6:00 PM; every day tab says how many of its crew are logged, and a strip under the tabs lists the days still missing hours) -->
@@ -42,6 +43,18 @@
 
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 20px 0 12px; }
   .back { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0 8px; font-size: 14px; font-weight: 500; text-decoration: none; }
+  /* t1.9: the way home. A house, always first in the top row, on every screen. The row stays put while the page scrolls;
+     once something is under it, it gets the screen's colour and a hairline. */
+  .top { position: sticky; top: 0; z-index: 5; }
+  body.scrolled .top, .epane .top { background: var(--bg); }
+  body.scrolled .top { box-shadow: 0 1px 0 var(--line); }
+  html { scroll-padding-top: calc(60px + env(safe-area-inset-top)); }
+  .navl { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: -4px; }
+  .home { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 44px; height: 44px; border-radius: 22px; font-size: 14px; font-weight: 500; text-decoration: none; }
+  .home.t { padding: 0 12px; }
+  .home:active { background: rgba(255,255,255,.14); }
+  .top .asktxt { padding-left: 8px; font-size: 14px; font-weight: 700; }
+  .top .two { display: flex; gap: 8px; flex: none; }
   .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stat { font-size: 12px; font-weight: 500; white-space: nowrap; }
   .head { padding: 6px 20px 14px 20px; }
@@ -360,6 +373,7 @@ function countHours(mins) {
 function hoursTxt(c) { return `${fmtH(c.h)} h` + (c.ot ? ` · ${c.ot} OT` : ""); }
 
 const IC = {
+  home: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9 10 2.5 17.5 9M4.5 7.4V17h11V7.4M8.2 17v-5.2h3.6V17"/></svg>',
   back: '<svg aria-hidden="true" width="22" height="10" viewBox="0 0 22 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H1M5 1 1 5l4 4"/></svg>',
   arrow: '<svg aria-hidden="true" width="26" height="10" viewBox="0 0 26 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h24M21 1l4 4-4 4"/></svg>',
   check: '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.5 2.3 2.3L9.5 3.5"/></svg>',
@@ -377,7 +391,7 @@ const IC = {
 // ════════════════════════════════════════════════
 const S = {
   eventId: "", ev: null, crew: [], recs: [], byKey: {}, drafts: {}, choices: {}, extra: [],
-  screen: "day", day: "", editKey: "", form: null, copyOpen: false,
+  screen: "day", day: "", editKey: "", form: null, copyOpen: false, ask: false,
   showStaff: false, showOff: false, showIgnored: false, otMode: "person", skip: {}, pushing: false, pushErr: "",
   backup: { ok: false, at: 0 }, loadErr: "", loaded: false, shows: null, archive: null, archErr: "", q: ""
 };
@@ -698,7 +712,7 @@ function render() {
   if (S.screen === "day") { const cur = document.querySelector('.tab[aria-current="true"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest", inline: "center" }); }
 }
 function go(screen, replace) {
-  S.screen = screen;
+  S.screen = screen; S.ask = false;
   const st = { screen, day: S.day, editKey: S.editKey };
   if (replace) history.replaceState(st, ""); else history.pushState(st, "");
   render();
@@ -711,8 +725,22 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
 }
 
+// t1.9: the top row. The house is first and always the dashboard. `rest` is the way back; `end` sits on the right.
+const homeA = word => `<a class="home${word ? " t" : ""}" href="/" data-act="home" aria-label="Home" title="Home">${IC.home}${word ? "<span>Home</span>" : ""}</a>`;
+function topRow(rest, end, noHome) {
+  if (S.ask && !noHome) return `<div class="top" role="alertdialog" aria-label="Hours not saved"><span class="asktxt">Hours not saved</span><span class="two"><button class="mini o" data-act="homeyes">Leave</button><button class="mini y" data-act="homeno">Keep editing</button></span></div>`;
+  return `<div class="top"><span class="navl">${noHome ? "" : homeA(!rest)}${rest || ""}</span>${end || ""}</div>`;
+}
+// Were hours typed on this screen that Save draft has not kept?
+function entryDirty() {
+  if (S.screen !== "entry" || !S.form || !document.getElementById("fS")) return false;
+  readForm();
+  return formSig() !== S.formSig;
+}
+const formSig = () => { const f = S.form; return JSON.stringify([f.s, f.e, f.c || 0, f.n, !!f.all]); };
+
 function renderGate() {
-  return `<div class="gate">
+  return topRow() + `<div class="gate">
     <div class="head" style="padding:0"><h1 class="sm">Show Hours</h1><div class="sub s">${esc(S.gateMsg || "Enter the dashboard PIN once on this device.")}</div></div>
     <label class="f">PIN<input id="pinInput" type="password" inputmode="numeric" autocomplete="off"></label>
     <button class="cta wide" data-act="pin">Unlock ${IC.arrow}</button>
@@ -735,7 +763,7 @@ function renderShows() {
     body = (live.length ? `<div class="sec">Now and coming up</div>` + live.map(row).join("") : "")
          + (past.length ? `<div class="sec">Wrapped in the last ${PICK_LOOKBACK} days</div>` + past.map(row).join("") : "");
   }
-  return `<div class="top"><a class="back" href="/">${IC.back}<span>Dashboard</span></a><button class="mini o" data-act="archive">Past shows</button></div>
+  return topRow("", `<button class="mini o" data-act="archive">Past shows</button>`) + `
     <div class="head"><h1>Hours</h1><div class="sub">Pick a show</div></div>
     <div class="list" style="border-top:1px solid var(--line)">${body}
       <button class="linkrow" data-act="archive" style="border-top:none"><span>All past shows</span>${IC.arrow}</button></div>`;
@@ -765,7 +793,7 @@ function archListHtml() {
   return out;
 }
 function renderArchive() {
-  return `<div class="top"><button class="back" data-act="cancel">${IC.back}<span>Shows</span></button></div>
+  return topRow(`<button class="back" data-act="cancel">${IC.back}<span>Shows</span></button>`) + `
     <div class="head"><h1 class="sm">Past shows</h1><div class="sub s">Every show you ran that has wrapped, newest first${S.archive ? " · " + S.archive.length + " shows" : ""}</div></div>
     <div class="srch"><input id="aq" type="search" placeholder="Search by show or city" aria-label="Search past shows" value="${esc(S.q)}" autocomplete="off"></div>
     <div class="list" id="alist" style="border-top:1px solid var(--line)">${archListHtml()}</div>`;
@@ -869,7 +897,7 @@ function renderGrid() {
   const xHtml = isExtra(day) ? `<div class="xday"><span>${esc(fmtDay(day, "long"))} is an added day. Not in Airtable's show dates.</span>${dayCells ? "" : `<button class="txtbtn" data-act="dropday">Remove day</button>`}</div>` : "";
   const span = S.ev.start && S.ev.end ? `${fmtDay(S.ev.start)} to ${fmtDay(S.ev.end)}` : "";
   const miss = gapDays.length ? `${gapDays.length} day${gapDays.length > 1 ? "s" : ""} missing hours` : days.some(d => { const st = dayStatus(d); return st.due && st.need; }) ? "every day through today has hours for everyone" : "";
-  return `<div class="top"><a class="back" href="?">${IC.back}<span>Shows</span></a><span class="stat" id="stat">${esc(statTxt())}</span></div>
+  return topRow(`<a class="back" href="?">${IC.back}<span>Shows</span></a>`, `<span class="stat" id="stat">${esc(statTxt())}</span>`) + `
     <div class="ghead"><div class="head"><h1 class="sm">${esc(S.ev.short)}</h1><div class="sub" id="gsub">${esc([span, miss].filter(Boolean).join(" · "))}</div></div>
       <button class="mini o" data-act="ot">Overtime this show: ${o.ot} h${o.unbilled ? `, ${o.unbilled} not billed` : ""} ${IC.arrow}</button></div>
     ${xHtml}
@@ -899,7 +927,7 @@ function emptyHtml(ask, ignored) {
 }
 
 function renderDay() {
-  if (!S.loaded) return `<div class="top"><a class="back" href="?">${IC.back}<span>Shows</span></a></div><div class="none">${esc(S.loadErr || "Loading the show…")}</div>`;
+  if (!S.loaded) return topRow(`<a class="back" href="?">${IC.back}<span>Shows</span></a>`) + `<div class="none">${esc(S.loadErr || "Loading the show…")}</div>`;
   const day = S.day, days = dayList();
   const crew = S.crew.filter(c => !c.staff), staff = S.crew.filter(c => c.staff);
   const sched = crew.filter(c => (tracked(c) && listed(c, day)) || cell(c.id, day).kind !== "none");
@@ -934,7 +962,7 @@ function renderDay() {
   const pendH = pend.reduce((a, c) => a + c.cnt.h, 0), pendOt = pend.reduce((a, c) => a + c.cnt.ot, 0);
   const staffRows = S.showStaff ? staff.map(c => crewRow(c, day)).join("") : "";
   const offRows = S.showOff ? off.map(c => crewRow(c, day)).join("") : "";
-  return `<div class="top"><a class="back" href="?">${IC.back}<span>${esc(S.ev.short)}</span></a><span class="stat" id="stat">${esc(statTxt())}</span></div>
+  return topRow(`<a class="back" href="?">${IC.back}<span>${esc(S.ev.short)}</span></a>`, `<span class="stat" id="stat">${esc(statTxt())}</span>`) + `
     <div class="head"><h1${dayTitle(day).length > 9 ? ' class="sm"' : ""}>${esc(dayTitle(day))}</h1><div class="sub">${esc(dayLabel(day) ? fmtDay(day, "long") : dayDate(day).toLocaleDateString("en-US", { month: "long", day: "numeric" }))} · ${logged} of ${sched.length} logged</div></div>
     <div class="tabs" role="group" aria-label="Day">${addTab(-1, addDays(days[0], -1))}${tabs}${addTab(1, addDays(days[days.length - 1], 1))}</div>
     ${xHtml}
@@ -964,6 +992,7 @@ function openEntry(k) {
   // not on the half hour (typed in Airtable) stays on the wheel and is only replaced if Iq scrolls away from it.
   S.form = { s: x.kind === "none" ? DEF_START : x.s, e: x.kind === "none" ? DEF_END : x.e, c: x.c || 0, n: x.n || "", all: false,
              ks: x.kind === "none" ? "" : x.s, ke: x.kind === "none" ? "" : x.e };
+  S.formSig = formSig(); S.ask = false;
   go("entry", wide() && S.screen === "entry");   // t1.7: picking another cell swaps the panel, it does not stack history
 }
 function prevEntry(posId, day) {
@@ -1036,7 +1065,7 @@ function renderEntry() {
   if (!c) return `<div class="none">That person is no longer on the show.</div>`;
   const tel = String(c.phone || "").replace(/[^\d+]/g, "");
   const contact = tel ? `<div style="display:flex;gap:8px"><a class="rnd" href="tel:${esc(tel)}" aria-label="Call ${esc(c.name)}, ${esc(fmtPhone(c.phone))}">${IC.phone}</a><a class="rnd" href="sms:${esc(tel)}" aria-label="Text ${esc(c.name)}">${IC.msg}</a></div>` : "";
-  const head = `<div class="top"><button class="back" data-act="cancel"><span>Cancel</span></button><span class="stat">${esc(dayWithLabel(day))}</span></div>
+  const head = topRow(`<button class="back" data-act="cancel"><span>Cancel</span></button>`, `<span class="stat">${esc(dayWithLabel(day))}</span>`, wide()) + `
     <div class="headrow"><div class="head"><h1 class="sm">${esc(c.name)}</h1><div class="sub s">${esc([c.role || "Crew", c.status].filter(Boolean).join(" · "))}</div></div>${contact}</div>`;
   if (x.kind === "air" && !x.editable) {
     return head + `<div class="info"><p>Already in Airtable: ${esc(hoursTxt(x.cnt))}</p><p>${x.rs.map(r => esc(`${fmtRange(r.s, r.e)}${r.posIds.length > 1 ? `, shared with ${r.posIds.length - 1} other${r.posIds.length > 2 ? "s" : ""}` : ""}${r.mins > 1440 ? ", spans more than a day" : ""}`)).join("<br>")}</p><p>This entry can't be changed from here without touching other people's hours or days. Edit it in Airtable.</p></div>
@@ -1113,7 +1142,7 @@ function renderReview() {
   const dupRows = dups.map(c => `<div class="row"><span style="width:22px;display:flex;justify-content:center">${IC.check}</span><span class="who"><span class="nm">${esc(crewById(c.posId).name)}</span><span class="mt">${esc(fmtDay(c.day))} · already in Airtable (${esc(c.rs.map(r => fmtRange(r.s, r.e)).join(", "))})</span></span><span class="rt"><span class="mt">draft held</span></span></div>`).join("");
   const nNew = sel.filter(c => c.kind === "draft").length, nEd = sel.length - nNew;
   const hrs = sel.filter(c => c.kind === "draft").reduce((a, c) => a + c.cnt.h, 0), ot = sel.reduce((a, c) => a + c.cnt.ot, 0);
-  return `<div class="top"><button class="back" data-act="cancel">${IC.back}<span>Back</span></button></div>
+  return topRow(`<button class="back" data-act="cancel">${IC.back}<span>Back</span></button>`) + `
     <div class="head"><h1>Review</h1><div class="sub s">${esc(S.ev.short)} · untick anything to hold it back</div></div>
     <div class="list">
       ${news.length ? `<div class="sec">New records · ${news.length}</div>${newRows}` : ""}
@@ -1208,7 +1237,7 @@ function renderOt() {
     return `<div class="grp"><div class="gh"><span><div class="nm">${esc(fmtDay(g.g, "long"))}</div><div class="mt">${esc(dayLabel(g.g) || "")}</div></span><span style="text-align:right"><div class="n">${g.ot} h</div><div class="mt">${g.client} client</div></span></div>${g.items.map(x => otItemHtml(x, crewById(x.posId).name)).join("")}</div>`;
   }).join("");
   const withOt = new Set(o.items.map(c => c.posId)).size, rest = S.crew.filter(c => !c.staff && tracked(c)).length - new Set(o.items.filter(c => { const p = crewById(c.posId); return !p.staff && tracked(p); }).map(c => c.posId)).size;
-  return `<div class="top"><button class="back" data-act="cancel">${IC.back}<span>Back</span></button></div>
+  return topRow(`<button class="back" data-act="cancel">${IC.back}<span>Back</span></button>`) + `
     <div class="head"><h1>Overtime</h1><div class="sub s">${esc(S.ev.short)} · whole show${last ? ", through " + esc(fmtDay(last)) : ""}</div></div>
     <div class="tot"><div><div class="n">${o.ot} h</div><div class="c">so far</div></div><div><div class="n">${o.client} h</div><div class="c">client pays</div></div><div><div class="n${o.unbilled ? " yl" : ""}">${o.unbilled} h</div><div class="c">not billed</div></div></div>
     <div class="totnote">${o.inAir} h already in Airtable · ${o.inDraft} h still in drafts</div>
@@ -1247,6 +1276,14 @@ document.addEventListener("click", async e => {
   if (act === "edit") { openEntry(el.dataset.k); return; }
   if (act === "ot") { go("ot"); return; }
   if (act === "review") { S.skip = {}; S.pushErr = ""; go("review"); return; }
+  if (act === "home") {   // t1.9: a plain link, stopped only when leaving would lose something
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (S.pushing) { e.preventDefault(); toast("Still pushing to Airtable. One moment."); return; }
+    if (entryDirty()) { e.preventDefault(); S.ask = true; render(); const b = document.querySelector('[data-act="homeno"]'); if (b) b.focus(); }
+    return;
+  }
+  if (act === "homeyes") { location.href = "/"; return; }
+  if (act === "homeno") { S.ask = false; render(); const h = document.querySelector(".home"); if (h) h.focus(); return; }
   if (act === "cancel") { history.back(); return; }
   if (act === "otmode") { S.otMode = el.dataset.m; render(); return; }
   if (act === "copyot") { toast((await copyText(otSummaryText())) ? "Overtime summary copied." : "Could not copy on this device."); return; }
@@ -1293,9 +1330,10 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pinInput") tryPin(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && S.screen === "entry" && wide()) history.back(); });   // t1.7: Esc closes the hours panel
 WIDE_MQ.addEventListener("change", () => { if (S.screen === "entry" && S.form && document.getElementById("fS")) readForm(); if (S.screen === "day" || S.screen === "entry") render(); });
+window.addEventListener("scroll", () => { document.body.classList.toggle("scrolled", window.scrollY > 4); }, { passive: true });   // t1.9
 window.addEventListener("popstate", e => {
   const st = e.state || { screen: S.eventId ? "day" : "shows" };
-  S.screen = st.screen;
+  S.screen = st.screen; S.ask = false;
   if (st.day) S.day = st.day;
   if (st.editKey) S.editKey = st.editKey;
   if (S.screen === "entry" && !S.form) S.screen = "day";

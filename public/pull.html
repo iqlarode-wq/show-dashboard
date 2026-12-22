@@ -11,7 +11,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Pull Status</title>
-<!-- build: 2026-12-18 p4.2 (laptop only, the phone is unchanged: the order's head is two bands in place of five, the verdict with its counts, the order's name and the "since" note on one line, then search, Short only and the views on the next; the Orders pane is 300 px, and folds to a narrow strip when the show has one order; the Lines column is left out when no item sits on more than one line; from 1700 px a clicked item opens in a pane of its own on the right and the list stays put, in place of drawing the whole page 10 or 20% larger; Departments rows fill the table's columns. Before that: p4.1: a show whose number is still a quote in RentalWorks says so in plain words when it is opened: "quote N is not an order in RentalWorks yet", and the orders listed under it are headed "Recent orders from your other shows" so they do not read as this show's. Before that: p4.0: a bare /pull, the dashboard's own Pull link, opens My shows and no longer the show last looked at; a show's Orders screen lists that show's orders only, no "Other recent orders" from other shows, and keeps ?show= in its address so a reload stays on that show. Before that: p3.9: pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
+<!-- build: 2026-12-21 p4.3 (p4.2, and: the house is first in the top row on every screen and goes to the dashboard (for a signed-in PM, who has no dashboard, still My shows); on the phone the top row stays on screen while you scroll, so nothing slides under the clock; the thin bar has the house and its text is level with Search; laptop: the Orders pane also folds when a show has one open order, and one more line of gear fits) -->
+<!-- p4.2 was: (laptop only, the phone is unchanged: the order's head is two bands in place of five, the verdict with its counts, the order's name and the "since" note on one line, then search, Short only and the views on the next; the Orders pane is 300 px, and folds to a narrow strip when the show has one order; the Lines column is left out when no item sits on more than one line; from 1700 px a clicked item opens in a pane of its own on the right and the list stays put, in place of drawing the whole page 10 or 20% larger; Departments rows fill the table's columns. Before that: p4.1: a show whose number is still a quote in RentalWorks says so in plain words when it is opened: "quote N is not an order in RentalWorks yet", and the orders listed under it are headed "Recent orders from your other shows" so they do not read as this show's. Before that: p4.0: a bare /pull, the dashboard's own Pull link, opens My shows and no longer the show last looked at; a show's Orders screen lists that show's orders only, no "Other recent orders" from other shows, and keeps ?show= in its address so a reload stays on that show. Before that: p3.9: pull status: verdict first for the PM; pull sheet, departments and full kit contents for crew; crew links per order; what changed; not staged held against what is in house; returned gear, complete orders, the show ship date, opens with no signal; p2.5: fewer rows above the gear list, the orders of the show before the order box; p2.6: opens on the show's orders, a warehouse filter there, pick several orders and swipe between them; p2.7: send the picked orders to crew from Orders, links of 3 to 30 days, keyboard focus kept on redraw, search matches readable; p2.8: Crew links lists orders oldest first, like Orders; p2.9: a new screen takes keyboard focus at its heading; p3.0: on a window 960 px or wider the orders stay in a pane on the left and the gear list is a table, / goes to the search and the arrow keys walk the list; p3.1: on a long list a thin bar keeps the order, its verdict and Search at the top, and the second line of a row is 13 px; p3.2: a made crew link is its own screen with one yellow action, and orders that already have a link offer it first; each show's order list stays on the phone and opens at once; a show being read says how long it takes; once one order is ticked a tap on a row ticks it; p3.3: a phone with no list for a show asks the worker for its saved copy first, shows it as saved, then reads the live one; p3.4: crew with gear to pull get the pull list as their yellow button, tick boxes on a crew link only for three or more orders, and the first-read waiting screen holds back half a second; p3.5: a watch list on this device, and a moment when a watched item is shot to the order; p3.8: other PMs sign in with their own RentalWorks login (worker r24), sign out, and Iq sees who is signed in; p3.7: "My shows", the shows on his name in RentalWorks through their load-out day, read from the worker's /rw/mine; p3.6: a shot found on opening the page waits behind a bar he taps, the count rolls up on the big line with a beep a step, and the watch list says "in", "Sound on" and what it cannot do) -->
 <style>
   /* Built to the Show Hours rules (time.html): one flat colour per screen, a big light headline, small dark text,
      thin white hairlines instead of boxes, pills, and a yellow pill for the one main action.
@@ -41,7 +42,15 @@
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 20px 0 12px; }
   .back { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0 8px; font-size: 14px; font-weight: 500; text-decoration: none; }
   .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* p3.9: the way back and the way home sit together, top left, on every screen below Orders. Home is My shows. */
+  /* p3.9, p4.3: the way home (a house, always first) and the way back sit together, top left, on every screen. */
+  .navl .home:first-child { margin-left: -4px; }
+  .home.t { width: auto; gap: 8px; padding: 0 12px; font-size: 14px; font-weight: 500; }
+  a.home { text-decoration: none; }
+  @media (max-width: 959px) {                                 /* p4.3: the top row stays; once something is under it, it gets the screen's colour and a hairline */
+    .top { position: sticky; top: 0; z-index: 2; }
+    body.scrolled .top { background: var(--bg); box-shadow: 0 1px 0 var(--line); }
+    html { scroll-padding-top: calc(60px + env(safe-area-inset-top)); }
+  }
   .navl { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .home { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 22px; }
   .home:active { background: rgba(255,255,255,.14); }
@@ -230,7 +239,8 @@
   /* p3.1: the bar that stays at the top of a long list. It takes no room in the page: a sticky anchor of no height holds it. */
   .mini0 { position: sticky; top: 0; height: 0; z-index: 3; }
   .minibar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
-  .minibar .mi { display: flex; align-items: baseline; gap: 10px; min-height: 44px; min-width: 0; flex: 1; text-align: left; font-size: 14px; font-weight: 500; }
+  .minibar .home { margin: 0 -8px 0 -12px; }
+  .minibar .mi { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; flex: 1; text-align: left; font-size: 14px; font-weight: 500; }
   .minibar .mi b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .minibar .mini { min-height: 40px; }
   /* ════════ p3.0: the laptop layout (design review 2026-12-03, proposal A). Everything in this block is inside
@@ -258,6 +268,10 @@
     .sbtn:hover { background: rgba(255,255,255,.14); }
     /* p4.2: the order's head in two bands. One: the verdict, its counts, the order's name, and what changed since the last look. Two: search, Short only, the views. */
     body.panes #app .top { padding-top: 4px; }
+    body.panes[data-screen="order"] #app .top { min-height: 36px; }   /* p4.3: only the time and refresh are left in this row; 12 px less is one more line of gear */
+    body.panes[data-screen="order"] #app .top .statbtn, body.panes[data-screen="order"] #app .top .back { min-height: 32px; }
+    body.panes.slim #app { max-width: none; }                   /* p4.3: beside the strip the list takes the whole width, no empty stripe on the right */
+    body.panes #side .top { position: sticky; top: 0; z-index: 3; background: var(--bg); }   /* p4.3: the house stays when the list of orders scrolls */
     .oband.b { display: flex; align-items: center; gap: 20px; padding: 0 20px 8px 20px; }
     .oband.b .srch { flex: 1; min-width: 0; max-width: 560px; padding: 0; }
     .oband.b .srch input[type="search"], .oband.b .tog { height: 44px; }
@@ -884,10 +898,15 @@ const needs = c => c === "short" || c === "vendor" || c === "misc";
 
 // p3.9: home is My shows. Whoever has it (Iq with the PIN, a signed-in PM; never a crew link, never an older worker) gets it
 // one tap away from every screen: Orders says "My shows" top left, and each screen below carries the house beside its back button.
+// p4.3 (Iq, 2026-12-21: "a home button on web and phone that allows me get back home no matter what page im on"): with the PIN the
+// house is the dashboard, on every screen, first in the row. A signed-in PM has no dashboard: their house is still My shows.
+// On a laptop the house is in the Orders pane, which is always on screen, so the main pane does not repeat it.
 const canHome = () => !S.crew && isPm() && !S.mineNone;
-const nav = (act, label) => `<span class="navl"><button class="back" data-act="${act}">${IC.back}<span>${esc(label)}</span></button>${canHome() ? `<button class="home" data-act="myshows" aria-label="My shows" title="My shows">${IC.home}</button>` : ""}</span>`;
+const homeBtn = word => S.crew ? "" : pin() ? `<a class="home${word ? " t" : ""}" href="/" aria-label="Home" title="Home">${IC.home}${word ? "<span>Home</span>" : ""}</a>`
+  : canHome() ? `<button class="home" data-act="myshows" aria-label="My shows" title="My shows">${IC.home}</button>` : "";
+const nav = (act, label) => `<span class="navl">${sideOn && pin() ? "" : homeBtn()}<button class="back" data-act="${act}">${IC.back}<span>${esc(label)}</span></button></span>`;
 function homeLink() {
-  return pmOnly() ? `<span class="back"><span>Signed in as ${esc(pmSess().user)}</span></span>` : `<a class="back" href="/">${IC.back}<span>Dashboard</span></a>`;
+  return pmOnly() ? `<span class="back"><span>Signed in as ${esc(pmSess().user)}</span></span>` : `<span class="navl">${pin() && !S.crew ? homeBtn(true) : `<a class="back" href="/">${IC.back}<span>Dashboard</span></a>`}</span>`;
 }
 // p3.8: two forms on one gate. RentalWorks sign-in (the default: every PM has a RentalWorks login) and the dashboard PIN (Iq).
 // The line about the password sits above the button: what happens to it is said before it is sent.
@@ -1077,7 +1096,7 @@ function renderPick() {
   const lists = show || recent.length || tabs || waitRow;
   const entry = `<div class="ordf"${lists ? ' style="padding-top:16px"' : ""}><label class="f">${lists ? "Another order number" : "Order number"}<input id="ordInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
       ${msg("entry")}<button class="${bar ? "mini o wide" : "cta wide"}" data-act="open">Open order ${IC.arrow}</button></div>`;
-  return `<div class="top">${canHome() && !sideOn ? `<button class="back" data-act="myshows">${IC.back}<span>My shows</span></button>` : homeLink()}${sideOn && slimOk() ? `<button class="mini o" data-act="sidehide" aria-expanded="true" title="Fold the Orders list away">Hide list</button>` : ""}${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
+  return `<div class="top">${canHome() && !sideOn ? `<span class="navl">${pin() ? homeBtn() : ""}<button class="back" data-act="myshows">${IC.back}<span>My shows</span></button></span>` : homeLink()}${sideOn && slimOk() ? `<button class="mini o" data-act="sidehide" aria-expanded="true" title="Fold the Orders list away">Hide list</button>` : ""}${S.model && !shown.has(S.order) && !recent.some(r => r.order === S.order) ? `<button class="mini o" data-act="order">Back to ${esc(S.order)}</button>` : ""}</div>
     <div class="head"><h1>Orders</h1><div class="sub">${sub(showName || "Pick a RentalWorks order")}</div></div>
     ${tabs}${msg("top")}${waitInfo}
     ${lists || quiet ? "" : entry}
@@ -1246,7 +1265,7 @@ function renderOrder() {
     <div class="oband a"><div class="head"><button class="headbtn" data-act="missing"><h1 id="verdict"></h1><span class="go"><span id="miss"></span>${IC.arrow}</span></button>
       <div class="sub s" id="vsub"></div></div>
     <div id="chg"></div></div>
-    <div class="mini0"><div class="minibar" id="mini" hidden><button class="mi" data-act="totop" aria-label="Back to the top of this order"><b id="miniNo"></b><span id="miniV"></span></button><button class="mini o" data-act="tosearch">Search</button></div></div>
+    <div class="mini0"><div class="minibar" id="mini" hidden>${sideOn ? "" : homeBtn()}<button class="mi" data-act="totop" aria-label="Back to the top of this order"><b id="miniNo"></b><span id="miniV"></span></button><button class="mini o" data-act="tosearch">Search</button></div></div>
     <div class="oband b"><div class="srch two"><input id="q" type="search" placeholder="Search gear" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this order" value="${esc(S.q)}">
       <label class="tog${S.shortOnly ? " on" : ""}" id="sotog"><input type="checkbox" id="shortOnly"${S.shortOnly ? " checked" : ""}>${IC.check}<span id="sotxt">Short only</span></label></div>
     <div class="tabs txt" role="group" aria-label="View" id="vtabs"></div></div>
@@ -1445,6 +1464,7 @@ function paintMini() {
   if (m.hidden === show) m.hidden = !show;
 }
 window.addEventListener("scroll", paintMini, { passive: true });
+window.addEventListener("scroll", () => { document.body.classList.toggle("scrolled", window.scrollY > 4); }, { passive: true });   // p4.3
 // ── p3.0: the laptop layout. From 960 px wide the Orders list lives in a pane on the left (#side) and stays there; the order,
 // an item, the summary and the rest open beside it in #app. The screens and their rules are the same ones the phone uses:
 // "pick" simply has nothing of its own to show in the main pane, because its list is already on the left. ──
@@ -1452,14 +1472,15 @@ const WIDE = window.matchMedia ? window.matchMedia("(min-width: 960px)") : { mat
 let sideOn = false;
 const onOrders = () => S.screen === "pick" || sideOn;          // is the Orders list on screen?
 function sideWanted() { return !!WIDE.matches && !{ boot: 1, gate: 1, ended: 1 }[S.screen] && (!S.crew || !!(S.crewInfo && Array.isArray(S.crewInfo.orders) && S.crewInfo.orders.length > 1)); }
-// p4.2: a show with one order has nothing to pick between, so while that order is on screen the pane folds to a strip: Orders
+// p4.2 (p4.3: or one open order): a show with one order has nothing to pick between, so while that order is on screen the pane folds to a strip: Orders
 // (opens the pane again) and the way back to the dashboard. He can open it and fold it; the page remembers until it is reloaded.
 function slimOk() {
-  const os = S.deal && !S.showWait ? dealOrders() : [];
+  let os = S.deal && !S.showWait ? dealOrders() : [];
+  if (os.length > 1) os = os.filter(o => !isDone(o));          // p4.3: completed orders are nothing to pick between; they are one click away under Orders
   return !S.crew && !NO_ORDER[S.screen] && os.length === 1 && os[0].order === S.order && !S.pickMsg && !S.sendAsk;
 }
 function stripHtml() {
-  return `<div class="strip"><button class="sbtn" data-act="sideshow" aria-expanded="false" title="Show the Orders list">${IC.list}<span>Orders</span></button>${pmOnly() ? "" : `<a class="sbtn" href="/" title="Back to the dashboard">${IC.back}<span>Dashboard</span></a>`}</div>`;
+  return `<div class="strip">${pmOnly() ? "" : `<a class="sbtn" href="/" aria-label="Home" title="Home">${IC.home}<span>Home</span></a>`}<button class="sbtn" data-act="sideshow" aria-expanded="false" title="Show the Orders list">${IC.list}<span>Orders</span></button></div>`;
 }
 function paintSide() {
   const el = $("side"); if (!el) return;
